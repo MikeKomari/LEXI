@@ -133,6 +133,7 @@ RULES
 - Only give a Japanese or Korean equivalent when you are confident it is correct. Leaving one out is better than inventing one.
 - Do not translate the Chinese word into Japanese by swapping characters. Give the word a Japanese speaker would actually use, with its own kana reading.
 - Never invent a meaning. If you do not know, put it in uncertain.
+- Leave out any optional field you have nothing to say about. Do not write null for it.
 - Keep every id exactly as I wrote it. Do not renumber, shorten or reorder them.
 - Do not add words I did not ask for.
 
@@ -148,37 +149,56 @@ Use exactly this shape:
 ${ENRICHMENT_RESPONSE_SHAPE}`;
 }
 
+// A model writes an explicit null for "nothing to say" far more often than it omits
+// the field, and the two mean the same thing to us. Null is therefore read as absent,
+// or as empty text where the field is expected to be present. Rejecting it would fail
+// a whole batch over a field that carries no information either way.
+const modelText = z.preprocess((value) => (value === null ? "" : value), z.string());
+
+const modelOptionalText = z.preprocess(
+  (value) => (value === null ? undefined : value),
+  z.string().optional(),
+);
+
+const modelRequiredText = z.preprocess(
+  (value) => (value === null ? "" : value),
+  z.string().min(1, { message: "Required" }),
+);
+
+const modelOptionalArray = <T extends z.ZodTypeAny>(inner: T) =>
+  z.preprocess((value) => (value === null ? undefined : value), z.array(inner).optional());
+
 const entrySchema = z.object({
   language: z.custom<LanguageCode>(isLanguageCode, { message: "Unsupported language code" }),
-  writtenForm: z.string().min(1, { message: "Required" }),
-  reading: z.string(),
-  meaning: z.string(),
-  notes: z.string().optional(),
+  writtenForm: modelRequiredText,
+  reading: modelText,
+  meaning: modelText,
+  notes: modelOptionalText,
 });
 
 const exampleSchema = z.object({
   language: z.custom<LanguageCode>(isLanguageCode, { message: "Unsupported language code" }),
-  text: z.string().min(1, { message: "Required" }),
-  translation: z.string().optional(),
-  notes: z.string().optional(),
+  text: modelRequiredText,
+  translation: modelOptionalText,
+  notes: modelOptionalText,
 });
 
 const relationshipSchema = z.object({
   type: z.custom<RelationshipType>(isRelationshipType, { message: "Unknown relationship type" }),
-  targetWrittenForm: z.string().min(1, { message: "Required" }),
-  targetReading: z.string().optional(),
-  targetMeaning: z.string().optional(),
-  note: z.string().optional(),
+  targetWrittenForm: modelRequiredText,
+  targetReading: modelOptionalText,
+  targetMeaning: modelOptionalText,
+  note: modelOptionalText,
 });
 
 const resultSchema = z.object({
-  captureId: z.string().min(1, { message: "Required" }),
-  label: z.string().optional(),
-  tags: z.array(z.string()).optional(),
+  captureId: modelRequiredText,
+  label: modelOptionalText,
+  tags: modelOptionalArray(z.string()),
   entries: z.array(entrySchema).min(1, { message: "At least one language entry is required" }),
-  examples: z.array(exampleSchema).optional(),
-  relationships: z.array(relationshipSchema).optional(),
-  uncertain: z.array(z.string()).optional(),
+  examples: modelOptionalArray(exampleSchema),
+  relationships: modelOptionalArray(relationshipSchema),
+  uncertain: modelOptionalArray(z.string()),
 });
 
 const envelopeSchema = z.object({

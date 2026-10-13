@@ -273,6 +273,118 @@ describe("validating the pasted response", () => {
   });
 });
 
+describe("tolerating how models actually reply", () => {
+  it("accepts null in every optional field", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set([captures[0]!.id]);
+    const raw = responseFor([captures[0]!.id], {
+      label: null,
+      tags: null,
+      uncertain: null,
+      relationships: null,
+      examples: [
+        { language: "zh", text: "空调坏了。", translation: null, notes: null },
+        { language: "zh", text: "空调很吵。", translation: "The aircon is loud.", notes: null },
+      ],
+      entries: [
+        { language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: null, notes: null },
+      ],
+    });
+
+    const result = parseEnrichmentResponse(raw, known);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const parsed = result.value.results[0]!;
+    expect(parsed.examples?.[0]?.notes).toBeUndefined();
+    expect(parsed.examples?.[0]?.translation).toBeUndefined();
+    expect(parsed.entries[0]?.notes).toBeUndefined();
+  });
+
+  it("reads a null optional field as absent, never as the text null", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set([captures[0]!.id]);
+    const raw = responseFor([captures[0]!.id], {
+      examples: [{ language: "zh", text: "空调坏了。", translation: null, notes: null }],
+    });
+
+    const result = await parseEnrichmentResponse(raw, known);
+    if (!result.ok) return;
+    expect(result.value.results[0]?.examples?.[0]?.notes).not.toBe("null");
+  });
+
+  it("still requires the fields that carry meaning", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set([captures[0]!.id]);
+
+    const emptyWrittenForm = responseFor([captures[0]!.id], {
+      entries: [{ language: "zh", writtenForm: null, reading: "kōngtiáo", meaning: "aircon" }],
+    });
+    const emptyExampleText = responseFor([captures[0]!.id], {
+      examples: [{ language: "zh", text: null, translation: "It broke." }],
+    });
+
+    const first = parseEnrichmentResponse(emptyWrittenForm, known);
+    const second = parseEnrichmentResponse(emptyExampleText, known);
+
+    expect(first.ok).toBe(false);
+    expect(second.ok).toBe(false);
+    if (!first.ok) {
+      expect(first.issues.some((entry) => entry.message === "Required")).toBe(true);
+    }
+  });
+
+  it("accepts an empty string where a model has nothing to add", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set([captures[0]!.id]);
+    const raw = responseFor([captures[0]!.id], {
+      examples: [{ language: "zh", text: "空调坏了。", translation: "", notes: "" }],
+    });
+
+    expect(parseEnrichmentResponse(raw, known).ok).toBe(true);
+  });
+
+  it("accepts a batch where every example has a null notes field", async () => {
+    // Regression: a model that writes "notes": null on each example produced one
+    // LEXI-JSON-001 per example and rejected the entire batch, so nothing could be
+    // applied. The field carries no information either way, so it must not be fatal.
+    const words = ["空调", "排队", "提高"];
+    const captures = await seedCaptures(words);
+    const known = new Set(captures.map((item) => item.id));
+
+    const raw = {
+      format: ENRICHMENT_FORMAT,
+      schemaVersion: ENRICHMENT_VERSION,
+      results: captures.map((capture, index) => ({
+        captureId: capture.id,
+        label: `word ${index}`,
+        entries: [
+          {
+            language: "zh",
+            writtenForm: words[index],
+            reading: null,
+            meaning: null,
+            notes: null,
+          },
+        ],
+        examples: [0, 1, 2].map((n) => ({
+          language: "zh",
+          text: `例句 ${n}`,
+          translation: null,
+          notes: null,
+        })),
+      })),
+    };
+
+    const result = parseEnrichmentResponse(raw, known);
+    if (!result.ok) {
+      throw new Error(result.issues.map((entry) => `${entry.path}: ${entry.message}`).join("; "));
+    }
+    expect(result.value.results).toHaveLength(3);
+    expect(result.value.results.flatMap((item) => item.examples ?? [])).toHaveLength(9);
+  });
+});
+
 describe("summarising a response", () => {
   it("counts entries per language and collects the uncertain notes", async () => {
     const captures = await seedCaptures(["空调"]);
