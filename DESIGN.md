@@ -92,11 +92,11 @@ Derivation rule — do **not** derive dark values by subtracting lightness. Thes
 |---|---|---|
 | `--font-display` | Greetings, page titles | `"Urbanist", system-ui, sans-serif` |
 | `--font-body` | Everything else | `"Urbanist", system-ui, sans-serif` |
-| `--font-cjk-zh` | Chinese entry text | `"Noto Sans SC"`, then PingFang SC, Hiragino Sans GB, Microsoft YaHei |
-| `--font-cjk-ja` | Japanese entry text | `"Noto Sans JP"`, then Hiragino Sans, Yu Gothic, Meiryo |
-| `--font-cjk-ko` | Korean entry text | `"Noto Sans KR"`, then Apple SD Gothic Neo, Malgun Gothic |
+| `--font-cjk-zh` | Chinese entry text | PingFang SC, Hiragino Sans GB, Microsoft YaHei, Source Han Sans SC, Noto Sans SC |
+| `--font-cjk-ja` | Japanese entry text | Hiragino Sans, Yu Gothic, Meiryo, Noto Sans JP |
+| `--font-cjk-ko` | Korean entry text | Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR |
 
-Urbanist has no Chinese, Japanese, or Korean glyphs, so CJK text uses the three Noto families. `next/font` does not expose the CJK subsets for Noto Sans SC/JP/KR (its typings allow only latin, latin-ext, cyrillic and vietnamese), so the full families are self-hosted: about 14 MB of woff2 across roughly 360 `@font-face` rules. That weight is deliberate, because LEXI is local-first and must render CJK with no network. Latin text never falls back to the Noto families.
+Urbanist has no Chinese, Japanese, or Korean glyphs, so CJK text uses the reader's own system fonts. **CJK webfonts are deliberately not loaded.** Self-hosting the three Noto families through `next/font` added 351 woff2 files and roughly 14 MB to the build, against about 900 KB of JavaScript, plus ~360 `@font-face` rules to parse — and it was the single largest cause of the app feeling slow. Every desktop operating system already ships a good CJK face, LEXI runs offline, and the tokens above name the native faces first, so the fallback chain costs nothing and renders natively. Noto stays at the end of each chain for machines that happen to have it. Latin text never falls back to a CJK family.
 
 Size and weight are tokens too; components must not inline raw px values or weight numbers.
 

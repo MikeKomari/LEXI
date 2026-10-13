@@ -9,7 +9,6 @@ import {
 } from "@/application/enrichment";
 import {
   ENRICHMENT_FORMAT,
-  ENRICHMENT_INSTRUCTIONS,
   ENRICHMENT_VERSION,
   parseEnrichmentResponse,
 } from "@/domain/enrichment";
@@ -62,40 +61,79 @@ function responseFor(
 }
 
 describe("building the enrichment prompt", () => {
-  it("carries stable capture ids and the requested fields", async () => {
+  it("is readable text, not a JSON payload", async () => {
     const captures = await seedCaptures(["空调", "排队"]);
 
     const result = await buildEnrichmentPrompt(
       db,
       captures.map((item) => item.id),
-      { clock: CLOCK },
     );
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
+    const text = result.value.text;
     expect(result.value.itemCount).toBe(2);
-    const payload = JSON.parse(
-      result.value.text.slice(result.value.text.indexOf("{"), result.value.text.lastIndexOf("}") + 1),
-    );
-    expect(payload.format).toBe(ENRICHMENT_FORMAT);
-    expect(payload.schemaVersion).toBe(ENRICHMENT_VERSION);
-    expect(payload.items.map((item: { captureId: string }) => item.captureId)).toEqual(
-      captures.map((item) => item.id),
-    );
-    expect(payload.requestedFields.zh).toContain("reading");
-    expect(payload.relationshipTypes).toContain("collocation");
-    expect(payload.instructions).toEqual(ENRICHMENT_INSTRUCTIONS);
+    expect(text.trimStart().startsWith("{")).toBe(false);
+    expect(text).toMatch(/WORDS TO ENRICH \(2\)/);
+    expect(text).toContain(captures[0]!.id);
+    expect(text).toContain(captures[1]!.id);
+    expect(text).toContain("空调");
+    expect(text).toContain("排队");
   });
 
-  it("tells the model how to handle uncertainty and tone marks", async () => {
+  it("asks for all three languages with their own pronunciation rules", async () => {
     const captures = await seedCaptures(["空调"]);
-    const result = await buildEnrichmentPrompt(db, [captures[0]!.id], { clock: CLOCK });
+    const result = await buildEnrichmentPrompt(db, [captures[0]!.id]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.value.text).toMatch(/uncertain/i);
-    expect(result.value.text).toMatch(/never tone numbers/i);
+    const text = result.value.text;
+    expect(text).toMatch(/zh, ja and ko/);
+    expect(text).toMatch(/Japanese or Korean equivalent/);
+    expect(text).toMatch(/kana/);
+    expect(text).toMatch(/Revised Romanisation/);
+    expect(text).toMatch(/tone marks/);
+    expect(text).toMatch(/never bei4/);
+  });
+
+  it("asks for examples and typed relationships", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const result = await buildEnrichmentPrompt(db, [captures[0]!.id]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const text = result.value.text;
+    expect(text).toMatch(/at least one sentence for each language/i);
+    expect(text).toMatch(/translation/);
+    expect(text).toMatch(/collocation/);
+    expect(text).toMatch(/targetWrittenForm/);
+  });
+
+  it("tells the model to flag uncertainty instead of guessing", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const result = await buildEnrichmentPrompt(db, [captures[0]!.id]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const text = result.value.text;
+    expect(text).toMatch(/uncertain/);
+    expect(text).toMatch(/Never invent a meaning/i);
+    expect(text).toMatch(/Leaving one out is better than inventing one/i);
+  });
+
+  it("keeps the JSON format in the response instructions only", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const result = await buildEnrichmentPrompt(db, [captures[0]!.id]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const text = result.value.text;
+    expect(text).toMatch(/HOW TO REPLY/);
+    expect(text).toContain(ENRICHMENT_FORMAT);
+    expect(text).toMatch(/schemaVersion/);
+    const beforeWords = text.slice(0, text.indexOf("WORDS TO ENRICH"));
+    expect(beforeWords).not.toMatch(/"results":/);
   });
 
   it("skips archived captures", async () => {
@@ -105,7 +143,6 @@ describe("building the enrichment prompt", () => {
     const result = await buildEnrichmentPrompt(
       db,
       captures.map((item) => item.id),
-      { clock: CLOCK },
     );
 
     expect(result.ok).toBe(true);
@@ -115,7 +152,7 @@ describe("building the enrichment prompt", () => {
   });
 
   it("refuses when there is nothing to enrich", async () => {
-    const result = await buildEnrichmentPrompt(db, ["cap_missing"], { clock: CLOCK });
+    const result = await buildEnrichmentPrompt(db, ["cap_missing"]);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues[0]?.code).toBe("LEXI-JSON-001");
@@ -329,7 +366,7 @@ describe("applying a response", () => {
     expect(remaining[0]?.status).toBe("converted");
     expect(remaining.filter(isEnrichable)).toHaveLength(0);
 
-    const promptAgain = await buildEnrichmentPrompt(db, [id], { clock: CLOCK });
+    const promptAgain = await buildEnrichmentPrompt(db, [id]);
     expect(promptAgain.ok).toBe(false);
   });
 

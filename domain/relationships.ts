@@ -82,6 +82,14 @@ export function definitionOf(type: RelationshipType): RelationshipTypeDefinition
   return RELATIONSHIP_TYPES[type];
 }
 
+export function relationshipLabel(type: RelationshipType): string {
+  return RELATIONSHIP_TYPES[type].label;
+}
+
+export function relationshipDescription(type: RelationshipType): string {
+  return RELATIONSHIP_TYPES[type].description;
+}
+
 export function symmetryOf(type: RelationshipType): Symmetry {
   return RELATIONSHIP_TYPES[type].symmetry;
 }

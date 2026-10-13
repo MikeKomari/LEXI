@@ -13,7 +13,7 @@ import {
   type ReviewState,
 } from "@/domain/entities";
 import {
-  buildEnrichmentPayload,
+  buildPromptText,
   type EnrichmentPromptItem,
   type EnrichmentResponse,
   type EnrichmentResult,
@@ -25,7 +25,6 @@ import { expectedDirection } from "@/domain/relationships";
 import { newReviewState } from "@/domain/review";
 import { normalizeTags, type Clock, type IdSource } from "./capture";
 import type { LexiDatabase } from "./repositories";
-import { APPLICATION_VERSION } from "./version";
 
 const ENRICHABLE_STATUSES = new Set(["captured", "selected", "enriched", "needs_review"]);
 
@@ -42,7 +41,6 @@ export type EnrichmentPrompt = {
 export async function buildEnrichmentPrompt(
   db: LexiDatabase,
   captureIds: readonly EntityId[],
-  options: { clock?: Clock } = {},
 ): Promise<DomainResult<EnrichmentPrompt>> {
   const all = await db.run((stores) => stores.captureItems.all());
   const wanted = new Set(captureIds);
@@ -66,24 +64,8 @@ export async function buildEnrichmentPrompt(
     tags: [...item.tags],
   }));
 
-  const payload = buildEnrichmentPayload({
-    applicationVersion: APPLICATION_VERSION,
-    generatedAt: nowIso(options.clock),
-    items,
-  });
-
-  const header = [
-    "Enrich these Mandarin vocabulary captures into Chinese, Japanese and Korean entries.",
-    "Return one JSON object and nothing else, matching responseShape exactly.",
-    "Keep every captureId exactly as supplied.",
-  ].join(" ");
-
   return ok({
-    text: `${header}
-
-\`\`\`json
-${JSON.stringify(payload, null, 2)}
-\`\`\``,
+    text: buildPromptText(items),
     itemCount: items.length,
     captureIds: items.map((item) => item.captureId),
   });

@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { fail, issue, ok, type DomainIssue, type DomainResult } from "./errors";
-import type { IsoTimestamp } from "./ids";
 import { isLanguageCode, type LanguageCode } from "./language";
 import {
-  RELATIONSHIP_TYPES,
   RELATIONSHIP_TYPE_NAMES,
   isRelationshipType,
   type RelationshipType,
@@ -21,49 +19,134 @@ export type EnrichmentPromptItem = {
   tags: string[];
 };
 
-export type EnrichmentPromptPayload = {
-  format: typeof ENRICHMENT_FORMAT;
-  schemaVersion: number;
-  applicationVersion: string;
-  generatedAt: IsoTimestamp;
-  instructions: string[];
-  requestedFields: Record<string, string>;
-  relationshipTypes: readonly string[];
-  responseShape: string;
-  items: EnrichmentPromptItem[];
-};
-
-export const ENRICHMENT_INSTRUCTIONS: readonly string[] = [
-  "Return one result per captureId. Do not invent results for ids that were not supplied.",
-  "Every writtenForm must be the word as it is used in that language, with no romanisation mixed in.",
-  "reading must use tone marks with diacritics, never tone numbers. Write bei4 as bèi, not bei4.",
-  "Give each language entry at least one example sentence, and at most five.",
-  "Only claim a Japanese or Korean equivalent when you are confident. Omit the entry when you are not.",
-  "List anything you are unsure about in the uncertain array rather than guessing.",
-  "Use only the relationship types listed in relationshipTypes. A relationship target is written as its written form, and it does not have to be one of the supplied items.",
-];
-
 export const ENRICHMENT_RESPONSE_SHAPE = `{
   "format": "lexi-enrichment",
   "schemaVersion": ${ENRICHMENT_VERSION},
   "results": [
     {
-      "captureId": "string, must match a supplied captureId",
-      "label": "string, the shared meaning label for the concept",
+      "captureId": "the id I gave you, unchanged",
+      "label": "short shared meaning label, in English",
       "tags": ["string"],
       "entries": [
-        { "language": "zh|ja|ko", "writtenForm": "string", "reading": "string", "meaning": "string", "notes": "string" }
+        {
+          "language": "zh",
+          "writtenForm": "the word in Chinese",
+          "reading": "kōngtiáo",
+          "meaning": "English meaning",
+          "notes": "usage or register notes"
+        },
+        {
+          "language": "ja",
+          "writtenForm": "the Japanese equivalent",
+          "reading": "kana reading, for example たんとうする",
+          "meaning": "English meaning",
+          "notes": "notes"
+        },
+        {
+          "language": "ko",
+          "writtenForm": "the Korean equivalent",
+          "reading": "Revised Romanisation, for example haegyeol-hada",
+          "meaning": "English meaning",
+          "notes": "notes"
+        }
       ],
       "examples": [
-        { "language": "zh|ja|ko", "text": "string", "translation": "string", "notes": "string" }
+        {
+          "language": "zh",
+          "text": "a sentence using the word",
+          "translation": "its English translation",
+          "notes": "optional"
+        }
       ],
       "relationships": [
-        { "type": "one of relationshipTypes", "targetWrittenForm": "string", "targetReading": "string", "targetMeaning": "string", "note": "string" }
+        {
+          "type": "related",
+          "targetWrittenForm": "another word",
+          "targetReading": "optional",
+          "targetMeaning": "optional",
+          "note": "optional"
+        }
       ],
-      "uncertain": ["anything you could not verify"]
+      "uncertain": ["anything you were not sure about"]
     }
   ]
 }`;
+
+/*
+ * The prompt is plain prose, not JSON. A model reads a described task and a
+ * word list more reliably than a serialised payload, and pasting JSON into a
+ * chat box is awkward. Only the response is JSON, because that has to parse.
+ */
+export function buildPromptText(items: readonly EnrichmentPromptItem[]): string {
+  const types = RELATIONSHIP_TYPE_NAMES.join(", ");
+
+  const wordList = items
+    .map((item, index) => {
+      const lines = [`${index + 1}. id: ${item.captureId}`, `   word: ${item.sourceText}`];
+      if (item.tags.length > 0) {
+        lines.push(`   tags: ${item.tags.join(", ")}`);
+      }
+      if (item.notes.trim()) {
+        lines.push(`   my note: ${item.notes.trim()}`);
+      }
+      return lines.join("\n");
+    })
+    .join("\n\n");
+
+  return `You are helping me build a personal vocabulary list for Chinese, Japanese and Korean.
+
+WHAT I NEED
+For every word listed at the bottom, give me one entry that covers all three languages. I am learning these languages together, so a Chinese-only answer is not useful to me.
+
+REQUIRED FOR EVERY WORD
+
+1. label
+   A short shared meaning label for the concept, in English.
+
+2. entries
+   One entry per language. Include zh, ja and ko whenever you can. Each entry needs all five fields:
+     language      one of: zh, ja, ko
+     writtenForm   the word as it is written in that language
+     reading       the pronunciation, written the way that language does it:
+                     zh  Hanyu Pinyin with tone marks. Write bèi, never bei4 or bei.
+                     ja  kana, for example たんとうする
+                     ko  Revised Romanisation, for example haegyeol-hada
+     meaning       the meaning in English
+     notes         usage, register or nuance worth remembering
+
+3. examples
+   At least one sentence for each language you gave an entry for, and no more than five in total. Each example needs:
+     language      zh, ja or ko
+     text          the sentence, in that language
+     translation   an English translation
+     notes         optional
+
+4. relationships
+   Typed links to other words, only where they are genuinely useful. Use only these types:
+     ${types}
+   Each relationship needs a type and a targetWrittenForm. The target does not have to be one of the words I listed.
+
+5. uncertain
+   A list of anything you were not sure about.
+
+RULES
+- Only give a Japanese or Korean equivalent when you are confident it is correct. Leaving one out is better than inventing one.
+- Do not translate the Chinese word into Japanese by swapping characters. Give the word a Japanese speaker would actually use, with its own kana reading.
+- Never invent a meaning. If you do not know, put it in uncertain.
+- Keep every id exactly as I wrote it. Do not renumber, shorten or reorder them.
+- Do not add words I did not ask for.
+
+WORDS TO ENRICH (${items.length})
+
+${wordList}
+
+HOW TO REPLY
+Reply with one JSON object and nothing else. No commentary before or after it, and no explanation of what you did.
+
+Use exactly this shape:
+
+${ENRICHMENT_RESPONSE_SHAPE}`;
+}
 
 const entrySchema = z.object({
   language: z.custom<LanguageCode>(isLanguageCode, { message: "Unsupported language code" }),
@@ -222,36 +305,6 @@ export function parseEnrichmentResponse(
     schemaVersion: ENRICHMENT_VERSION,
     results,
   });
-}
-
-export function buildEnrichmentPayload(input: {
-  applicationVersion: string;
-  generatedAt: IsoTimestamp;
-  items: readonly EnrichmentPromptItem[];
-}): EnrichmentPromptPayload {
-  return {
-    format: ENRICHMENT_FORMAT,
-    schemaVersion: ENRICHMENT_VERSION,
-    applicationVersion: input.applicationVersion,
-    generatedAt: input.generatedAt,
-    instructions: [...ENRICHMENT_INSTRUCTIONS],
-    requestedFields: {
-      zh: "writtenForm, reading, meaning, notes, examples",
-      ja: "writtenForm, reading, meaning, notes, examples",
-      ko: "writtenForm, reading, meaning, notes, examples",
-    },
-    relationshipTypes: [...RELATIONSHIP_TYPE_NAMES],
-    responseShape: ENRICHMENT_RESPONSE_SHAPE,
-    items: [...input.items],
-  };
-}
-
-export function relationshipLabel(type: RelationshipType): string {
-  return RELATIONSHIP_TYPES[type].label;
-}
-
-export function unserialisableCaptureIds(results: readonly EnrichmentResult[]): string[] {
-  return results.filter((result) => result.entries.length === 0).map((result) => result.captureId);
 }
 
 export function formatEnrichmentIssues(issues: readonly DomainIssue[]): string[] {

@@ -1,6 +1,6 @@
 # LEXI
 
-LEXI is a local-first multilingual vocabulary workspace for Chinese, Japanese, and Korean. Live data belongs in IndexedDB, backups are versioned JSON, and enrichment happens through an explicit copy/paste boundary rather than a model API.
+LEXI is a local-first multilingual vocabulary workspace for Chinese, Japanese, and Korean. Live data lives in IndexedDB, backups are versioned JSON, and enrichment happens through an explicit copy/paste boundary rather than a model API.
 
 ## Table of Contents
 
@@ -8,14 +8,25 @@ LEXI is a local-first multilingual vocabulary workspace for Chinese, Japanese, a
 - [Project Structure](#project-structure)
 - [Tech Stack](#tech-stack)
 - [Getting Started](#getting-started)
+- [Deployment](#deployment)
 - [Usage](#usage)
 - [Status](#status)
 
 ## Overview
 
-The application is scaffolded and runs. Two screens exist: the Dashboard and the Inbox. Both are built on the design system in [DESIGN.md](DESIGN.md), which takes its values from `tokens.css`.
+Four screens exist and run: the Dashboard, the Inbox, Enrich, and Vocabulary.
 
-Everything the screens display currently comes from `lib/placeholder-data.ts`, because the IndexedDB repository layer does not exist yet. No capture is saved between reloads and no review state is computed. The two workflows that need real input, the 17-column CSV migration and batch enrichment, are not built.
+| Screen | State |
+|---|---|
+| `/inbox` | Real. Capture, edit, archive, restore, filter and batch-select, all persisted to IndexedDB. |
+| `/enrich` | Real. Builds a prose prompt from your captures, validates the pasted JSON, previews the change, applies it in one transaction. |
+| `/vocabulary` | Real. Every concept with its Chinese, Japanese and Korean entries; filter by language, tag or text; edit concepts and entries. |
+| `/relationships` | Real. Typed links with the registry's symmetry, direction and self-link rules enforced; add, filter, note, remove and restore. Paired types keep both sides in step. |
+| `/` Dashboard | **Still invented numbers.** See below. |
+
+The Dashboard reads `lib/placeholder-data.ts`, so its review chart, `+24%`, due count, coverage, review debt and list stack are all fabricated. They stay fabricated until the deterministic scheduler (BACKLOG LEXI-021) and user lists (LEXI-020) exist. Every other screen reads real local records.
+
+Not built: the 17-column CSV importer, JSON backup and restore, the review queue, and user-curated lists. The rail still links to `/review`, `/lists` and `/transfer`, none of which exist yet.
 
 ## Project Structure
 
@@ -26,13 +37,17 @@ lexi/
 │   ├── globals.css       # Tailwind import plus token-driven component classes
 │   ├── page.tsx          # Dashboard
 │   ├── inbox/page.tsx    # Inbox
-│   └── enrich/page.tsx   # Enrichment: prompt, paste, preview, apply
+│   ├── enrich/page.tsx   # Enrichment: prompt, paste, preview, apply
+│   ├── vocabulary/page.tsx  # Browsing and editing concepts and entries
+│   └── relationships/page.tsx  # Browsing, adding and editing typed links
 ├── components/
 │   ├── DatabaseProvider.tsx  # Opens the IndexedDB connection for the client tree
 │   ├── shell/            # AppShell, PillNav, IconRail, ThemeToggle
 │   ├── dashboard/        # ReviewActivityCard, CoverageCard
 │   ├── inbox/            # InboxScreen, CaptureRow, useCaptureInbox
 │   ├── enrich/           # EnrichmentScreen
+│   ├── vocabulary/       # VocabularyScreen, ConceptCard
+│   ├── relationships/    # RelationshipsScreen
 │   └── ui/               # Card, Icon, IconButton, Chip, ListCard, ProgressRow,
 │                         # RankedRow, SegmentedPills, ReviewActivityChart
 ├── domain/               # Pure TypeScript, no UI or storage imports
@@ -40,22 +55,24 @@ lexi/
 │   │                     # CaptureItem, List, ListMembership, LegacyFieldSet
 │   ├── relationships.ts  # Type registry with symmetry and inverse rules
 │   ├── review.ts         # Language-isolated review state and the status ladder
-│   ├── enrichment.ts     # Enrichment prompt payload and response validator
+│   ├── enrichment.ts     # Enrichment prompt text and response validator
 │   ├── pinyin.ts         # Numbered-tone to diacritic conversion
 │   ├── backup.ts         # Versioned JSON envelope and reference integrity
 │   ├── errors.ts         # Error codes from TSD.md §7.2
 │   ├── ids.ts
 │   └── language.ts
-├── application/
-│   ├── repositories.ts   # Repository interfaces the domain and UI depend on
-│   ├── capture.ts        # Capture use cases over the repository
-│   ├── enrichment.ts     # Prompt building, preview and transactional apply
+├── application/          # Use cases over the repository interfaces
+│   ├── repositories.ts
+│   ├── capture.ts
+│   ├── enrichment.ts
+│   ├── vocabulary.ts
+│   ├── relationships.ts
 │   └── version.ts
 ├── infrastructure/
 │   └── indexeddb/        # schema.ts, database.ts (the only IndexedDB code)
 ├── tests/
 │   ├── fixtures/         # Vocabulary fixtures and the legacy CSV + SHAPE.md
-│   └── unit/             # 184 tests: domain, storage, use cases, and the Inbox and Enrich UIs
+│   └── unit/             # 239 tests: domain, storage, use cases, and the screen UIs
 ├── lib/
 │   ├── profile.ts        # Languages, local display name, greeting
 │   └── placeholder-data.ts
@@ -77,10 +94,11 @@ lexi/
 | motion | 14.1.0 | Micro-animations, driven by the motion tokens. |
 | lucide-react | 1.55.0 | Icon set, wrapped in `components/ui/Icon.tsx`. |
 | zod | 4.6.6 | Domain validation with field-level paths. |
-| vitest | 5.0.4 | Domain and storage tests. |
+| vitest | 5.0.4 | Domain, storage, use-case and component tests. |
 | fake-indexeddb | 6.2.5 | Isolated IndexedDB databases in tests. |
-| Noto Sans SC / JP / KR | via `next/font` | CJK text. Self-hosted, roughly 14 MB. |
-| IndexedDB | browser-provided | Live data store. Repository boundary built; not yet wired to the screens. |
+| Urbanist | via `next/font` | Latin text only. |
+| System CJK fonts | browser-provided | Chinese, Japanese and Korean. No CJK webfonts are loaded (TSD.md D-015). |
+| IndexedDB | browser-provided | Live data store, reached only through `application/repositories.ts`. |
 
 ## Getting Started
 
@@ -96,9 +114,6 @@ npm run build      # production build
 npm start          # serve the production build
 npm run typecheck  # tsc --noEmit
 npm test           # vitest run
-```
-
-```bash
 npm run clean      # delete .next
 npm run fresh      # clean, then build
 ```
@@ -121,27 +136,37 @@ npm run clean
 
 That clears it. It happens when `app/layout.tsx` changes its font configuration while a `.next` directory is reused, or when a build or dev run is interrupted. Next 16 shares `.next` between `next dev` and `next build`, so a stale directory can affect either.
 
-If it returns after a clean build, the font configuration itself is the problem rather than the cache. `app/layout.tsx` loads Urbanist plus three self-hosted CJK families; see TSD.md D-007 for why, and DESIGN.md §2 for the fallback stacks if you want to drop the webfonts.
+## Deployment
+
+Deploys to Vercel with no configuration. There is no server, no database, no environment variable and no secret to set, so importing the repository and letting Vercel run `npm install && npm run build` is the whole process.
+
+Two consequences worth understanding before pointing anyone at a URL:
+
+1. **Every visitor gets their own empty database.** IndexedDB is per browser profile. A deployed instance is not a shared or hosted copy of your vocabulary; it is the same app, and each browser filling it in has its own separate data. Your local records do not travel to the deployment, and two devices will not see each other's.
+2. **There is no backup or restore yet** (BACKLOG LEXI-006 and LEXI-007). On one machine that is survivable, because the data stays put. On a deployment it means a visitor who clears site data, or switches browser, loses everything with no way to export it. Treat a public deployment as a demo until backup and restore exist.
+
+`/` currently renders fabricated review figures. Deploying as-is shows a visitor invented numbers. Either build LEXI-021 and LEXI-020 first, or accept that the Dashboard is a mockup.
 
 ## Usage
 
 The MVP workflow the application is being built toward:
 
-1. Capture Chinese vocabulary in the Inbox.
-2. Select a batch and generate an enrichment prompt.
-3. Run that prompt in an external tool if you want to, then paste the JSON back for validation.
-4. Edit Chinese, Japanese, and Korean entries with multiple examples each.
-5. Browse typed relationships in list and card views.
-6. Review each language on its own schedule.
-7. Export and restore a complete JSON backup.
-8. Migrate the legacy 17-column CSV once the real file is available.
-
-Steps 3, 4, 5, 6, 7 and 8 are not built. Step 1 works on screen but does not persist.
+| Step | State |
+|---|---|
+| 1. Capture Chinese vocabulary in the Inbox. | Works and persists. |
+| 2. Generate an enrichment prompt for a batch. | Works. The prompt is plain prose, not JSON (TSD.md D-016). |
+| 3. Run it externally, then paste the JSON back. | Works, with field-level validation before anything is written. |
+| 4. Edit Chinese, Japanese and Korean entries with examples each. | Works. Multiple examples per language, ordered. |
+| 5. Browse typed relationships in list and card views. | Works. `/relationships` filters by type, concept and text; links are added, noted, removed and restored, and a paired type can never drift out of step. |
+| 6. Review each language on its own schedule. | Not built. Needs the scheduler, LEXI-021. |
+| 7. Export and restore a complete JSON backup. | Not built. The envelope and validator exist in `domain/backup.ts`; no screen uses them. |
+| 8. Migrate the legacy 17-column CSV. | Not built. Its shape and mapping decisions are settled in `tests/fixtures/legacy-csv/SHAPE.md`. |
 
 ## Status
 
-Read [BACKLOG.md](BACKLOG.md) for the ordered work and [TSD.md](TSD.md) §11 for the decisions behind it. The three decisions worth knowing before contributing:
+Read [BACKLOG.md](BACKLOG.md) for the ordered work and its progress table, and [TSD.md](TSD.md) §11 for the decisions behind it. The ones worth knowing before contributing:
 
 - The Dashboard and the Inbox are separate screens (D-005).
-- CSV migration is deferred until the real 17-column file exists, because its header mapping must not be invented (D-006).
-- CJK text uses self-hosted Noto families, which is why the build carries about 14 MB of fonts (D-007).
+- CSV migration is deferred until the real 17-column file exists, because the header mapping must not be invented (D-006).
+- CJK webfonts are not loaded; the system fonts are used instead, which took the build from 15 MB to 1 MB (D-015).
+- The enrichment prompt is prose and only the response is JSON (D-016).

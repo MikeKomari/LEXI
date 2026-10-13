@@ -83,7 +83,7 @@ describe("the enrichment screen", () => {
     expect(button.disabled).toBe(false);
   });
 
-  it("produces a prompt containing the capture id", async () => {
+  it("produces a readable prompt, not a JSON payload", async () => {
     const id = await seedCapture("空调");
     const user = userEvent.setup();
     renderEnrich();
@@ -92,11 +92,29 @@ describe("the enrichment screen", () => {
     await user.click(screen.getByRole("button", { name: /copy the prompt/i }));
 
     const output = (await screen.findByLabelText("Enrichment prompt")) as HTMLTextAreaElement;
-    const json = output.value.slice(output.value.indexOf("{"), output.value.lastIndexOf("}") + 1);
-    const payload = JSON.parse(json);
-    expect(payload.items[0].captureId).toBe(id);
-    expect(payload.items[0].sourceText).toBe("空调");
-    expect(output.value).toMatch(/```json/);
+    const text = output.value;
+
+    expect(text.trimStart().startsWith("{")).toBe(false);
+    expect(text).toContain(id);
+    expect(text).toContain("空调");
+    expect(text).toMatch(/WORDS TO ENRICH \(1\)/);
+  });
+
+  it("asks for Japanese and Korean with their own pronunciation", async () => {
+    await seedCapture("空调");
+    const user = userEvent.setup();
+    renderEnrich();
+
+    await screen.findByText(/1 captures are waiting/i);
+    await user.click(screen.getByRole("button", { name: /copy the prompt/i }));
+
+    const output = (await screen.findByLabelText("Enrichment prompt")) as HTMLTextAreaElement;
+    expect(output.value).toMatch(/zh, ja and ko/);
+    expect(output.value).toMatch(/Japanese or Korean equivalent/);
+    expect(output.value).toMatch(/kana/);
+    expect(output.value).toMatch(/Revised Romanisation/);
+    expect(output.value).toMatch(/tone marks/);
+    expect(output.value).toMatch(/never bei4/);
   });
 
   it("copies the prompt to the clipboard when it can", async () => {

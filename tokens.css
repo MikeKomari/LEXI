@@ -37,9 +37,9 @@
 
   --font-display: var(--font-urbanist, "Urbanist"), system-ui, sans-serif;
   --font-body: var(--font-urbanist, "Urbanist"), system-ui, sans-serif;
-  --font-cjk-zh: var(--font-noto-sc, "Noto Sans SC"), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-  --font-cjk-ja: var(--font-noto-jp, "Noto Sans JP"), "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-  --font-cjk-ko: var(--font-noto-kr, "Noto Sans KR"), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-cjk-zh: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-cjk-ja: "Hiragino Sans", "Yu Gothic", Meiryo, "Noto Sans JP", system-ui, sans-serif;
+  --font-cjk-ko: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
 
   --radius-shell: 32px;
   --radius-card: 24px;
