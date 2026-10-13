@@ -1,0 +1,413 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { LexiDatabase } from "@/application/repositories";
+import { createCaptureItem, listCaptureItems } from "@/application/capture";
+import {
+  applyEnrichment,
+  buildEnrichmentPrompt,
+  isEnrichable,
+  summarizeEnrichment,
+} from "@/application/enrichment";
+import {
+  ENRICHMENT_FORMAT,
+  ENRICHMENT_INSTRUCTIONS,
+  ENRICHMENT_VERSION,
+  parseEnrichmentResponse,
+} from "@/domain/enrichment";
+import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
+
+let databaseName: string;
+let db: LexiDatabase;
+
+const CLOCK = () => new Date("2026-10-12T09:00:00.000Z");
+let counter = 0;
+const ids = () => `uuid-${++counter}`;
+
+beforeEach(async () => {
+  counter = 0;
+  databaseName = `lexi-enrich-${crypto.randomUUID()}`;
+  db = await openLexiDatabase({ name: databaseName });
+});
+
+afterEach(async () => {
+  db.close();
+  await deleteLexiDatabase(databaseName);
+});
+
+async function seedCaptures(texts: readonly string[]) {
+  const created = [];
+  for (const text of texts) {
+    const result = await createCaptureItem(db, { sourceText: text }, { clock: CLOCK, idSource: ids });
+    if (!result.ok) throw new Error("fixture capture failed");
+    created.push(result.value);
+  }
+  return created;
+}
+
+function responseFor(
+  captureIds: readonly string[],
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    format: ENRICHMENT_FORMAT,
+    schemaVersion: ENRICHMENT_VERSION,
+    results: captureIds.map((captureId) => ({
+      captureId,
+      label: "air conditioner",
+      entries: [
+        { language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" },
+      ],
+      ...overrides,
+    })),
+  };
+}
+
+describe("building the enrichment prompt", () => {
+  it("carries stable capture ids and the requested fields", async () => {
+    const captures = await seedCaptures(["空调", "排队"]);
+
+    const result = await buildEnrichmentPrompt(
+      db,
+      captures.map((item) => item.id),
+      { clock: CLOCK },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.itemCount).toBe(2);
+    const payload = JSON.parse(
+      result.value.text.slice(result.value.text.indexOf("{"), result.value.text.lastIndexOf("}") + 1),
+    );
+    expect(payload.format).toBe(ENRICHMENT_FORMAT);
+    expect(payload.schemaVersion).toBe(ENRICHMENT_VERSION);
+    expect(payload.items.map((item: { captureId: string }) => item.captureId)).toEqual(
+      captures.map((item) => item.id),
+    );
+    expect(payload.requestedFields.zh).toContain("reading");
+    expect(payload.relationshipTypes).toContain("collocation");
+    expect(payload.instructions).toEqual(ENRICHMENT_INSTRUCTIONS);
+  });
+
+  it("tells the model how to handle uncertainty and tone marks", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const result = await buildEnrichmentPrompt(db, [captures[0]!.id], { clock: CLOCK });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.text).toMatch(/uncertain/i);
+    expect(result.value.text).toMatch(/never tone numbers/i);
+  });
+
+  it("skips archived captures", async () => {
+    const captures = await seedCaptures(["空调", "排队"]);
+    await db.run((stores) => stores.captureItems.archive(captures[0]!.id, "2026-10-12T10:00:00.000Z"));
+
+    const result = await buildEnrichmentPrompt(
+      db,
+      captures.map((item) => item.id),
+      { clock: CLOCK },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.itemCount).toBe(1);
+    expect(result.value.captureIds).toEqual([captures[1]!.id]);
+  });
+
+  it("refuses when there is nothing to enrich", async () => {
+    const result = await buildEnrichmentPrompt(db, ["cap_missing"], { clock: CLOCK });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-JSON-001");
+    }
+  });
+});
+
+describe("validating the pasted response", () => {
+  async function knownIds() {
+    const captures = await seedCaptures(["空调"]);
+    return new Set(captures.map((item) => item.id));
+  }
+
+  it("accepts a well formed response", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set(captures.map((item) => item.id));
+    const result = parseEnrichmentResponse(responseFor([captures[0]!.id]), known);
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects an unsupported schema version", async () => {
+    const known = await knownIds();
+    const raw = { ...responseFor([...known]), schemaVersion: 99 };
+    const result = parseEnrichmentResponse(raw, known);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-JSON-002");
+    }
+  });
+
+  it("rejects the wrong format", async () => {
+    const known = await knownIds();
+    const raw = { ...responseFor([...known]), format: "something-else" };
+    const result = parseEnrichmentResponse(raw, known);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-JSON-001");
+    }
+  });
+
+  it("rejects a duplicate captureId", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const id = captures[0]!.id;
+    const raw = {
+      format: ENRICHMENT_FORMAT,
+      schemaVersion: ENRICHMENT_VERSION,
+      results: [
+        { captureId: id, entries: [{ language: "zh", writtenForm: "空调", reading: "", meaning: "" }] },
+        { captureId: id, entries: [{ language: "zh", writtenForm: "空调", reading: "", meaning: "" }] },
+      ],
+    };
+    const result = parseEnrichmentResponse(raw, new Set([id]));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.some((entry) => entry.message.includes("Duplicate"))).toBe(true);
+    }
+  });
+
+  it("rejects a captureId that was not supplied", async () => {
+    const known = await knownIds();
+    const raw = responseFor(["cap_invented"]);
+    const result = parseEnrichmentResponse(raw, known);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-REF-001");
+    }
+  });
+
+  it("rejects an unsupported language code", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const raw = responseFor([captures[0]!.id], {
+      entries: [{ language: "en", writtenForm: "aircon", reading: "", meaning: "" }],
+    });
+    const result = parseEnrichmentResponse(raw, new Set([captures[0]!.id]));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-JSON-001");
+    }
+  });
+
+  it("rejects an unknown relationship type", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const raw = responseFor([captures[0]!.id], {
+      relationships: [{ type: "homophone", targetWrittenForm: "空气" }],
+    });
+    const result = parseEnrichmentResponse(raw, new Set([captures[0]!.id]));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.some((entry) => entry.message.includes("relationship"))).toBe(true);
+    }
+  });
+
+  it("rejects an example with no matching language entry", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const raw = responseFor([captures[0]!.id], {
+      examples: [{ language: "ko", text: "에어컨" }],
+    });
+    const result = parseEnrichmentResponse(raw, new Set([captures[0]!.id]));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-REF-001");
+    }
+  });
+
+  it("rejects a result with no entries", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const raw = responseFor([captures[0]!.id], { entries: [] });
+    const result = parseEnrichmentResponse(raw, new Set([captures[0]!.id]));
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects an empty results array", async () => {
+    const result = parseEnrichmentResponse(
+      { format: ENRICHMENT_FORMAT, schemaVersion: ENRICHMENT_VERSION, results: [] },
+      new Set(),
+    );
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("summarising a response", () => {
+  it("counts entries per language and collects the uncertain notes", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set(captures.map((item) => item.id));
+    const raw = responseFor([captures[0]!.id], {
+      entries: [
+        { language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" },
+        { language: "ja", writtenForm: "エアコン", reading: "えあこん", meaning: "air conditioner" },
+      ],
+      examples: [{ language: "zh", text: "空调坏了。", translation: "The air conditioner is broken." }],
+      relationships: [{ type: "related", targetWrittenForm: "空气" }],
+      uncertain: ["Korean equivalent unclear"],
+    });
+
+    const parsed = parseEnrichmentResponse(raw, known);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const preview = summarizeEnrichment(parsed.value, known);
+    expect(preview.entryCount).toBe(2);
+    expect(preview.byLanguage.zh).toBe(1);
+    expect(preview.byLanguage.ja).toBe(1);
+    expect(preview.byLanguage.ko).toBe(0);
+    expect(preview.exampleCount).toBe(1);
+    expect(preview.relationshipCount).toBe(1);
+    expect(preview.uncertain[0]).toContain("Korean equivalent unclear");
+    expect(preview.labels).toContain("空气");
+  });
+});
+
+describe("applying a response", () => {
+  it("writes concepts, entries, examples, relationships and review states", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const id = captures[0]!.id;
+    const parsed = parseEnrichmentResponse(
+      responseFor([id], {
+        entries: [
+          { language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" },
+          { language: "ja", writtenForm: "エアコン", reading: "えあこん", meaning: "air conditioner" },
+        ],
+        examples: [
+          { language: "zh", text: "空调坏了。", translation: "The air conditioner is broken." },
+          { language: "zh", text: "开空调吧。", translation: "Let us turn on the air conditioner." },
+        ],
+        relationships: [{ type: "related", targetWrittenForm: "空气" }],
+      }),
+      new Set([id]),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const applied = await applyEnrichment(db, parsed.value, { clock: CLOCK, idSource: ids });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+
+    expect(applied.value.concepts).toBe(2);
+    expect(applied.value.entries).toBe(2);
+    expect(applied.value.examples).toBe(2);
+    expect(applied.value.relationships).toBe(1);
+    expect(applied.value.reviewStates).toBe(2);
+    expect(applied.value.capturesConverted).toBe(1);
+
+    const stored = await db.run((stores) => stores.languageEntries.all());
+    expect(stored).toHaveLength(2);
+    expect(stored.map((entry) => entry.language).sort()).toEqual(["ja", "zh"]);
+
+    const examples = await db.run((stores) => stores.examples.all());
+    expect(examples.map((example) => example.position).sort()).toEqual([0, 1]);
+    expect(new Set(examples.map((example) => example.languageEntryId)).size).toBe(1);
+
+    const states = await db.run((stores) => stores.reviewStates.all());
+    expect(states).toHaveLength(2);
+    expect(states.every((state) => state.status === "new")).toBe(true);
+
+    const relationships = await db.run((stores) => stores.relationships.all());
+    expect(relationships).toHaveLength(1);
+    expect(relationships[0]?.type).toBe("related");
+    expect(relationships[0]?.direction).toBe("symmetric");
+  });
+
+  it("marks the capture as converted so it stops appearing in batches", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const id = captures[0]!.id;
+    const parsed = parseEnrichmentResponse(responseFor([id]), new Set([id]));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    await applyEnrichment(db, parsed.value, { clock: CLOCK, idSource: ids });
+
+    const remaining = await listCaptureItems(db, { includeArchived: true });
+    expect(remaining[0]?.status).toBe("converted");
+    expect(remaining.filter(isEnrichable)).toHaveLength(0);
+
+    const promptAgain = await buildEnrichmentPrompt(db, [id], { clock: CLOCK });
+    expect(promptAgain.ok).toBe(false);
+  });
+
+  it("reuses an existing concept instead of creating a duplicate", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const id = captures[0]!.id;
+    const first = parseEnrichmentResponse(responseFor([id]), new Set([id]));
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const appliedFirst = await applyEnrichment(db, first.value, { clock: CLOCK, idSource: ids });
+    expect(appliedFirst.ok).toBe(true);
+    if (!appliedFirst.ok) return;
+
+    const second = await seedCaptures(["空调"]);
+    const parsedSecond = parseEnrichmentResponse(responseFor([second[0]!.id]), new Set([second[0]!.id]));
+    expect(parsedSecond.ok).toBe(true);
+    if (!parsedSecond.ok) return;
+
+    const appliedSecond = await applyEnrichment(db, parsedSecond.value, {
+      clock: CLOCK,
+      idSource: ids,
+    });
+    expect(appliedSecond.ok).toBe(true);
+    if (!appliedSecond.ok) return;
+
+    expect(appliedSecond.value.concepts).toBe(0);
+    const concepts = await db.run((stores) => stores.concepts.all());
+    expect(concepts).toHaveLength(1);
+  });
+
+  it("writes nothing when one result is broken", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const known = new Set(captures.map((item) => item.id));
+    const parsed = parseEnrichmentResponse(responseFor([captures[0]!.id]), known);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const broken = {
+      ...parsed.value,
+      results: [
+        ...parsed.value.results,
+        {
+          captureId: "cap_missing",
+          entries: [{ language: "zh" as const, writtenForm: "无", reading: "", meaning: "" }],
+        },
+      ],
+    };
+
+    const applied = await applyEnrichment(db, broken, { clock: CLOCK, idSource: ids });
+    expect(applied.ok).toBe(false);
+    if (!applied.ok) {
+      expect(applied.issues[0]?.code).toBe("LEXI-REF-001");
+    }
+
+    expect(await db.run((stores) => stores.concepts.all())).toHaveLength(0);
+    expect(await db.run((stores) => stores.languageEntries.all())).toHaveLength(0);
+    expect(await db.run((stores) => stores.reviewStates.all())).toHaveLength(0);
+
+    const stillEnrichable = await listCaptureItems(db, { includeArchived: true });
+    expect(stillEnrichable[0]?.status).toBe("captured");
+  });
+
+  it("does not create a relationship from a concept to itself", async () => {
+    const captures = await seedCaptures(["空调"]);
+    const id = captures[0]!.id;
+    const parsed = parseEnrichmentResponse(
+      responseFor([id], {
+        relationships: [{ type: "related", targetWrittenForm: "空调" }],
+      }),
+      new Set([id]),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const applied = await applyEnrichment(db, parsed.value, { clock: CLOCK, idSource: ids });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(applied.value.relationships).toBe(0);
+    expect(await db.run((stores) => stores.relationships.all())).toHaveLength(0);
+  });
+});

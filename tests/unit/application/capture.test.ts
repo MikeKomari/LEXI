@@ -1,0 +1,209 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { LexiDatabase } from "@/application/repositories";
+import {
+  archiveCaptureItem,
+  countCaptureItems,
+  createCaptureItem,
+  listCaptureItems,
+  normalizeTags,
+  restoreCaptureItem,
+  updateCaptureItem,
+} from "@/application/capture";
+import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
+
+let name: string;
+let db: LexiDatabase;
+
+const EARLY = () => new Date("2026-10-11T09:00:00.000Z");
+const LATE = () => new Date("2026-10-12T09:00:00.000Z");
+
+let counter = 0;
+const ids = () => `uuid-${++counter}`;
+
+beforeEach(async () => {
+  counter = 0;
+  name = `lexi-capture-${crypto.randomUUID()}`;
+  db = await openLexiDatabase({ name });
+});
+
+afterEach(async () => {
+  db.close();
+  await deleteLexiDatabase(name);
+});
+
+async function add(sourceText: string, extra: { notes?: string; tags?: string[] } = {}) {
+  const result = await createCaptureItem(db, { sourceText, ...extra }, { clock: EARLY, idSource: ids });
+  if (!result.ok) throw new Error("fixture capture failed");
+  return result.value;
+}
+
+describe("normalizeTags", () => {
+  it("trims, drops empties and removes duplicates", () => {
+    expect(normalizeTags([" home ", "", "home", "hsk4", "   "])).toEqual(["home", "hsk4"]);
+  });
+
+  it("returns an empty list for no tags", () => {
+    expect(normalizeTags()).toEqual([]);
+  });
+});
+
+describe("createCaptureItem", () => {
+  it("persists a capture item with a stable id and timestamps", async () => {
+    const item = await add("空调");
+
+    expect(item.sourceText).toBe("空调");
+    expect(item.language).toBe("zh");
+    expect(item.status).toBe("captured");
+    expect(item.batchId).toBeNull();
+    expect(item.createdAt).toBe("2026-10-11T09:00:00.000Z");
+    expect(item.updatedAt).toBe(item.createdAt);
+    expect(item.id).toBe("cap_uuid-1");
+
+    const stored = await listCaptureItems(db);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.id).toBe(item.id);
+  });
+
+  it("trims the text and normalises the tags", async () => {
+    const item = await createCaptureItem(
+      db,
+      { sourceText: "  排队  ", notes: "  queue  ", tags: [" daily ", "daily", ""] },
+      { clock: EARLY, idSource: ids },
+    );
+    expect(item.ok).toBe(true);
+    if (!item.ok) return;
+    expect(item.value.sourceText).toBe("排队");
+    expect(item.value.notes).toBe("queue");
+    expect(item.value.tags).toEqual(["daily"]);
+  });
+
+  it("rejects empty text", async () => {
+    const result = await createCaptureItem(db, { sourceText: "   " }, { clock: EARLY, idSource: ids });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-JSON-001");
+    }
+    expect(await countCaptureItems(db)).toBe(0);
+  });
+
+  it("does not need a multilingual card", async () => {
+    const item = await add("顺便", { tags: ["connector"] });
+    expect(item.notes).toBe("");
+    expect(await countCaptureItems(db)).toBe(1);
+  });
+});
+
+describe("listCaptureItems", () => {
+  it("returns the newest capture first", async () => {
+    await createCaptureItem(db, { sourceText: "first" }, { clock: EARLY, idSource: ids });
+    await createCaptureItem(db, { sourceText: "second" }, { clock: LATE, idSource: ids });
+
+    const items = await listCaptureItems(db);
+    expect(items.map((item) => item.sourceText)).toEqual(["second", "first"]);
+  });
+
+  it("matches the text, the notes and the tags", async () => {
+    await add("空调", { tags: ["home"] });
+    await add("排队", { notes: "in a queue at the bank" });
+
+    expect((await listCaptureItems(db, { query: "空调" })).length).toBe(1);
+    expect((await listCaptureItems(db, { query: "queue" })).length).toBe(1);
+    expect((await listCaptureItems(db, { query: "home" })).length).toBe(1);
+    expect((await listCaptureItems(db, { query: "nothing" })).length).toBe(0);
+  });
+
+  it("filters by status", async () => {
+    const first = await add("空调");
+    await add("排队");
+
+    await archiveCaptureItem(db, first.id, { clock: LATE });
+
+    expect((await listCaptureItems(db, { status: "captured" })).length).toBe(1);
+    expect((await listCaptureItems(db, { status: "archived" })).length).toBe(1);
+    expect((await listCaptureItems(db, { status: "all" })).length).toBe(1);
+    expect((await listCaptureItems(db, { status: "all", includeArchived: true })).length).toBe(2);
+  });
+});
+
+describe("updateCaptureItem", () => {
+  it("edits the text, notes and tags and bumps the update time", async () => {
+    const item = await add("空调");
+
+    const updated = await updateCaptureItem(
+      db,
+      item.id,
+      { sourceText: "空调机", notes: "air conditioner unit", tags: ["home", "hsk4"] },
+      { clock: LATE },
+    );
+
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.value.sourceText).toBe("空调机");
+    expect(updated.value.notes).toBe("air conditioner unit");
+    expect(updated.value.tags).toEqual(["home", "hsk4"]);
+    expect(updated.value.createdAt).toBe(item.createdAt);
+    expect(updated.value.updatedAt).toBe("2026-10-12T09:00:00.000Z");
+  });
+
+  it("leaves untouched fields alone", async () => {
+    const item = await add("排队", { notes: "keep me", tags: ["daily"] });
+
+    const updated = await updateCaptureItem(db, item.id, { sourceText: "排队等候" }, { clock: LATE });
+
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.value.notes).toBe("keep me");
+    expect(updated.value.tags).toEqual(["daily"]);
+  });
+
+  it("rejects an unknown id", async () => {
+    const result = await updateCaptureItem(db, "cap_missing", { sourceText: "x" }, { clock: LATE });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]?.code).toBe("LEXI-DB-001");
+    }
+  });
+
+  it("rejects emptying the text and keeps the stored value", async () => {
+    const item = await add("空调");
+    const result = await updateCaptureItem(db, item.id, { sourceText: "  " }, { clock: LATE });
+
+    expect(result.ok).toBe(false);
+    const stored = await listCaptureItems(db);
+    expect(stored[0]?.sourceText).toBe("空调");
+  });
+});
+
+describe("archive and restore", () => {
+  it("archives without deleting", async () => {
+    const item = await add("收拾");
+
+    const archived = await archiveCaptureItem(db, item.id, { clock: LATE });
+    expect(archived.ok).toBe(true);
+    if (!archived.ok) return;
+    expect(archived.value.status).toBe("archived");
+    expect(archived.value.archivedAt).toBe("2026-10-12T09:00:00.000Z");
+
+    expect((await listCaptureItems(db, { includeArchived: true })).length).toBe(1);
+    expect((await listCaptureItems(db)).length).toBe(0);
+  });
+
+  it("restores an archived item with its fields intact", async () => {
+    const item = await add("收拾", { notes: "tidy up", tags: ["daily"] });
+    await archiveCaptureItem(db, item.id, { clock: LATE });
+
+    const restored = await restoreCaptureItem(db, item.id, { clock: LATE });
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+    expect(restored.value.archivedAt).toBeUndefined();
+    expect(restored.value.status).toBe("captured");
+    expect(restored.value.notes).toBe("tidy up");
+    expect(restored.value.tags).toEqual(["daily"]);
+    expect((await listCaptureItems(db)).length).toBe(1);
+  });
+
+  it("rejects archiving an unknown id", async () => {
+    const result = await archiveCaptureItem(db, "cap_missing", { clock: LATE });
+    expect(result.ok).toBe(false);
+  });
+});

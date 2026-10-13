@@ -1,0 +1,134 @@
+:root {
+  --color-bg-gradient-start: #d7d3f9;
+  --color-bg-gradient-end: #f7d8e3;
+  --color-app-shell: #f5f3f8;
+  --color-surface: #faf8fa;
+  --color-surface-inset: #f3f1f6;
+  --color-surface-pill: #ffffff;
+  --color-surface-pill-muted: #e7e6e8;
+
+  --color-ink: #000000;
+  --color-ink-on-dark: #ffffff;
+  --color-ink-muted: #a8a8a9;
+  --color-track: #dddcdc;
+
+  --color-accent-lavender: #ced0fe;
+  --color-accent-lavender-strong: #c1c3ff;
+  --color-accent-lavender-soft: #f6f7ff;
+  --color-accent-pink: #ffc5d8;
+  --color-accent-pink-strong: #f8b8d0;
+  --color-accent-pink-soft: #fff6fa;
+  --color-slot: #ffd2e2;
+  --color-icon-tile-warm: #ffd1d5;
+  --color-success: #cecffe;
+
+  --color-card-warm-a-from: #fff3fd;
+  --color-card-warm-a-to: #ffcbde;
+  --color-card-cool-from: #e7e9fd;
+  --color-card-cool-to: #d9dbfc;
+  --color-card-warm-b-from: #ffe9eb;
+  --color-card-warm-b-to: #ffced0;
+  --color-card-violet-from: #bda0c8;
+  --color-card-violet-to: #d2b2d8;
+  --color-stat-bubble-from: #ffedf9;
+  --color-stat-bubble-to: #edbdce;
+  --color-lesson-panel-from: #e6e6f6;
+  --color-lesson-panel-to: #f8f0f9;
+
+  --font-display: var(--font-urbanist, "Urbanist"), system-ui, sans-serif;
+  --font-body: var(--font-urbanist, "Urbanist"), system-ui, sans-serif;
+  --font-cjk-zh: var(--font-noto-sc, "Noto Sans SC"), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-cjk-ja: var(--font-noto-jp, "Noto Sans JP"), "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
+  --font-cjk-ko: var(--font-noto-kr, "Noto Sans KR"), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+
+  --radius-shell: 32px;
+  --radius-card: 24px;
+  --radius-inner: 16px;
+  --radius-pill: 999px;
+  --shadow-card: 0 8px 32px rgba(120, 100, 150, 0.12);
+  --shadow-float: 0 12px 28px rgba(0, 0, 0, 0.18);
+  --color-highlight-inset: rgba(255, 255, 255, 0.45);
+  --blur-glass: blur(20px);
+
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --text-page-title: 40px;
+  --text-stat: 30px;
+  --text-card-title: 20px;
+  --text-course-title: 18px;
+  --text-body: 14px;
+  --text-label: 13px;
+  --text-caption: 12px;
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-cjk: 1.8;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --shell-padding: 20px;
+  --gutter: 16px;
+  --card-padding: 20px;
+  --rail-width: 56px;
+  --topbar-height: 56px;
+  --content-max: 1440px;
+
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-slow: 300ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[data-theme="dark"] {
+  --color-bg-gradient-start: #1d1a2e;
+  --color-bg-gradient-end: #2a1f2e;
+  --color-app-shell: #23202f;
+  --color-surface: #2b2838;
+  --color-surface-inset: #332f42;
+  --color-surface-pill: #3a3649;
+  --color-surface-pill-muted: #2f2c3c;
+  --color-ink: #ffffff;
+  --color-ink-on-dark: #000000;
+  --color-ink-muted: #9a97a8;
+  --color-track: #3f3b4d;
+
+  --color-accent-lavender: #8184da;
+  --color-accent-lavender-strong: #6468d8;
+  --color-accent-lavender-soft: #242742;
+  --color-accent-pink: #db94ab;
+  --color-accent-pink-strong: #d8799c;
+  --color-accent-pink-soft: #402632;
+  --color-slot: #d47d9c;
+  --color-icon-tile-warm: #cf6e76;
+  --color-success: #7d7fd4;
+
+  --color-card-warm-a-from: #502b49;
+  --color-card-warm-a-to: #79344d;
+  --color-card-cool-from: #2b2e50;
+  --color-card-cool-to: #2f336f;
+  --color-card-warm-b-from: #502b2e;
+  --color-card-warm-b-to: #763235;
+  --color-card-violet-from: #674374;
+  --color-card-violet-to: #874f92;
+  --color-stat-bubble-from: #562e49;
+  --color-stat-bubble-to: #9e4c69;
+  --color-lesson-panel-from: #2a2a46;
+  --color-lesson-panel-to: #543857;
+
+  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 12px 28px rgba(0, 0, 0, 0.55);
+  --color-highlight-inset: rgba(255, 255, 255, 0.07);
+}

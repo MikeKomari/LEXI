@@ -1,0 +1,90 @@
+"use client";
+
+import { memo } from "react";
+import { Chip } from "../ui/Chip";
+import { Icon } from "../ui/Icon";
+import type { CaptureItem, CaptureStatus } from "@/domain/entities";
+
+const STATUS_LABEL: Record<CaptureStatus, string> = {
+  captured: "Captured",
+  selected: "Selected",
+  enriched: "Enriched",
+  converted: "Converted",
+  needs_review: "Needs review",
+  archived: "Archived",
+};
+
+type CaptureRowProps = {
+  item: CaptureItem;
+  selected: boolean;
+  onToggle: (id: string) => void;
+  onEdit: (item: CaptureItem) => void;
+  onArchive: (id: string) => void;
+  onRestore: (id: string) => void;
+};
+
+/*
+ * Memoised so that typing in the composer, or selecting a different row, does
+ * not re-render the whole list. Every handler comes from a stable useCallback.
+ */
+export const CaptureRow = memo(function CaptureRow({
+  item,
+  selected,
+  onToggle,
+  onEdit,
+  onArchive,
+  onRestore,
+}: CaptureRowProps) {
+  const isArchived = item.archivedAt !== undefined;
+
+  return (
+    <div
+      className="row"
+      style={{
+        backgroundColor: selected
+          ? "var(--color-accent-lavender-soft)"
+          : "var(--color-surface-inset)",
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={() => onToggle(item.id)}
+        aria-label={`Select ${item.sourceText}`}
+        className="h-4 w-4 shrink-0 accent-[var(--color-ink)]"
+      />
+
+      <span className="cjk-zh shrink-0 text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
+        {item.sourceText}
+      </span>
+
+      <span className="min-w-0 truncate text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+        {item.notes || STATUS_LABEL[item.status]}
+      </span>
+
+      <span className="hidden shrink-0 items-center gap-[var(--space-2)] md:flex">
+        {item.tags.map((tag) => (
+          <Chip key={tag}>{tag}</Chip>
+        ))}
+      </span>
+
+      <button
+        type="button"
+        onClick={() => onEdit(item)}
+        className="icon-button h-8 w-8 shrink-0"
+        aria-label={`Edit ${item.sourceText}`}
+      >
+        <Icon name="edit" size={16} />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => (isArchived ? onRestore(item.id) : onArchive(item.id))}
+        className="icon-button h-8 w-8 shrink-0"
+        aria-label={isArchived ? `Restore ${item.sourceText}` : `Archive ${item.sourceText}`}
+      >
+        <Icon name={isArchived ? "restore" : "archive"} size={16} />
+      </button>
+    </div>
+  );
+});

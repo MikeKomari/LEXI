@@ -1,0 +1,400 @@
+---
+title: LEXI Technical Specification
+doc_type: technical-specification
+owner: project-maintainer
+status: draft
+version: 1.5
+last_reviewed: 2026-10-12
+review_due: 2026-11-11
+systems:
+  - Next.js
+  - TypeScript
+  - Tailwind CSS
+  - IndexedDB
+  - JSON backup/restore
+  - 17-column CSV migration
+---
+
+## Document Information
+
+| Field | Value |
+|-------|-------|
+| **Version** | 1.0 |
+| **Status** | Draft |
+| **Author** | Project maintainer and Codex |
+| **Last Updated** | 2026-10-11 |
+| **Audience** | Project maintainers, designers, and future implementers |
+
+## 1. Executive Summary
+
+LEXI is a local-first multilingual vocabulary workspace for building and reviewing a personal lexicon across Chinese, Japanese, and Korean. Its first workflow is deliberately practical: capture Chinese items quickly, enrich them in batches through an external prompt-and-paste workflow, then edit, relate, browse, and review the resulting entries. LEXI should remain useful without a server, account, or model API. Browser IndexedDB is the live store, while versioned JSON backup and restore keep the user's data portable and recoverable.
+
+The product separates shared lexical structure from language-specific learning state. A lexical concept can connect Chinese, Japanese, and Korean entries, examples, lists, and typed relationships, while each language entry owns its own mastery and spaced-repetition schedule. This prevents progress in one language from incorrectly affecting another. The first relationship experience is intentionally list- and card-based; graph visualization is deferred until relationship data and navigation patterns have proved valuable.
+
+This document defines the MVP boundary, domain model, browser architecture, migration contract for the existing 17-column CSV, copy/paste enrichment boundary, review behavior, reliability expectations, and verification strategy. Implementation is authorized as of version 1.1 (§11, D-001); the MVP still introduces no backend.
+
+## 2. Scope
+
+### 2.1 In Scope
+
+- Next.js application structure with TypeScript and Tailwind CSS.
+- A UI-library-neutral component boundary; the final library can be selected later from project conventions.
+- A UI foundation derived from the approved reference screens: the token set in `tokens.css` and the component mapping in [DESIGN.md](DESIGN.md) §10. The visual language is adopted; the reference product's information architecture is not.
+- Browser-local persistence using IndexedDB.
+- Versioned JSON backup and restore, including vocabulary data, relationships, examples, lists, and review state.
+- Import of the existing 17-column CSV with reviewable mapping and preservation of unmapped legacy values.
+- Chinese-first capture inbox with status, notes, source text, and batch selection.
+- Batch enrichment prompt generation and pasted JSON import; no direct AI API.
+- Multilingual entries for Chinese, Japanese, and Korean.
+- Multiple examples per entry and per language.
+- Typed word relationships and word-family navigation in list/card views.
+- Independent mastery and spaced repetition for every language entry.
+- Personal-first privacy boundaries and a data model that can support future sharing without requiring it now.
+
+### 2.2 Out of Scope
+
+- Backend services, hosted databases, authentication, synchronization, or multi-device conflict resolution.
+- Built-in AI chat, direct model calls, API key management, or automatic dictionary lookups as core behavior.
+- Standalone kanji explorer, character detail pages, decomposition, or shared-character explorer.
+- Social feeds, leaderboards, achievements, streak systems, or other gamification.
+- Handwriting recognition, stroke-order animation, and full grammar courses.
+- Graph visualization as a primary or required navigation surface.
+
+## 3. Requirements
+
+### 3.1 Functional Requirements
+
+| ID | Requirement | Priority | Acceptance Criteria |
+|----|-------------|----------|---------------------|
+| FR-001 | Import the existing 17-column CSV through a reviewable migration flow. | Must | The user can inspect detected headers, map known fields, see unmapped columns, and complete the import without silent data loss. |
+| FR-002 | Preserve legacy values that do not yet have a first-class field. | Must | Every unrecognized column/value is retained in a namespaced legacy-field area and included in JSON backup. |
+| FR-003 | Capture Chinese vocabulary in an inbox before enrichment. | Must | A user can add, edit, tag, archive, and batch-select Chinese capture items without completing all multilingual fields. |
+| FR-004 | Generate a batch enrichment prompt from selected capture items. | Must | The generated prompt contains stable item identifiers, requested output shape, supported languages, relationship guidance, and a warning not to invent uncertain data. |
+| FR-005 | Accept pasted enrichment JSON through validation and preview. | Must | Invalid JSON, unsupported schema versions, duplicate identifiers, invalid language codes, and broken references are rejected with actionable errors before persistence. |
+| FR-006 | Represent Chinese, Japanese, and Korean entries under a shared lexical concept. | Must | One concept may have one entry per supported language at first, with examples attached to the relevant language entry. |
+| FR-007 | Support multiple examples for each language entry. | Must | Examples can be added, edited, reordered, archived, and restored independently for Chinese, Japanese, and Korean. |
+| FR-008 | Store typed word relationships as first-class records. | Must | Relationships have a type, source, target, optional note, and directionality rule; the UI can browse them in lists/cards. |
+| FR-009 | Provide list and card views for vocabulary, concepts, and relationships. | Must | Core navigation and editing work without a graph canvas or graph-only interaction. |
+| FR-010 | Track mastery independently by language entry. | Must | Reviewing a Chinese entry changes only its Chinese review state; Japanese and Korean states remain unchanged. |
+| FR-011 | Schedule reviews locally with deterministic spaced repetition behavior. | Must | Given the same entry state, rating, and timestamp, the scheduler returns the same next-due result across sessions. |
+| FR-012 | Export and restore a complete JSON backup. | Must | A round trip preserves identifiers, examples, relationships, capture status, lists, metadata, and every language-specific review state. |
+| FR-013 | Work without a network connection after the application is loaded. | Must | Reading, editing, capturing, browsing, and reviewing do not require a backend or external API. |
+| FR-014 | Keep personal data boundaries explicit. | Should | The app labels local data and external enrichment as separate trust boundaries and never transmits data silently. |
+| FR-015 | Support archive/restore semantics for user data. | Should | The user can recover archived capture items, entries, examples, and relationships without destructive database edits. |
+
+### 3.2 Non-Functional Requirements
+
+| ID | Requirement | Target | Measurement |
+|----|-------------|--------|-------------|
+| NFR-001 | Local responsiveness | Common list/card actions feel immediate for a personal collection of at least 10,000 concepts. | Manual acceptance plus browser performance measurements on representative fixtures. |
+| NFR-002 | Offline operation | No server or AI API is required for core workflows. | Browser network-disabled acceptance run. |
+| NFR-003 | Data durability | A normal edit is committed before the UI reports success. | IndexedDB integration tests with reload and reopen checks. |
+| NFR-004 | Backup portability | JSON format is versioned and documented inside the file. | Restore fixtures from the current version and one supported prior version. |
+| NFR-005 | Deterministic review scheduling | Identical inputs produce identical schedule outputs. | Pure domain tests across ratings, dates, lapses, and language entries. |
+| NFR-006 | Accessibility | Keyboard navigation, visible focus, semantic labels, and readable CJK text are supported. | Automated accessibility checks plus keyboard-only UAT. |
+| NFR-007 | Privacy | No silent outbound transfer of local vocabulary data. | Network inspection during all MVP workflows. |
+| NFR-008 | Maintainability | Domain logic is independent of UI components and storage adapters. | Architecture review and unit-test boundaries. |
+
+## 4. Technical Design
+
+### 4.1 Architecture Overview
+
+LEXI is a browser application built with Next.js, TypeScript, and Tailwind CSS. The application is organized into four boundaries: UI, application workflows, domain logic, and infrastructure adapters. UI components invoke application use cases; use cases operate on domain entities and policies; repository interfaces hide IndexedDB; import/export adapters handle CSV and JSON formats. The final UI component library is intentionally undecided and must remain replaceable behind accessible application-level components.
+
+The MVP has no application server and no hosted database. IndexedDB is the source of live state in the browser. JSON backup/restore is the portability boundary. The only external enrichment integration is manual copy/paste: LEXI generates a prompt, the user runs it in an external AI tool if desired, and the user pastes the result back for validation. No API key, model client, or background network call belongs in the MVP.
+
+### 4.2 Component Design
+
+#### 4.2.1 Capture Inbox
+
+**Purpose:** Make fast Chinese-first capture possible before the user has enough information to complete a full card.
+
+**Responsibilities:**
+
+- Create and edit capture items with source text, notes, tags, and timestamps.
+- Track inbox state such as captured, selected, enriched, converted, archived, or needs-review.
+- Select batches and produce enrichment input without mutating vocabulary records.
+
+**Dependencies:** Capture repository, prompt serializer, validation messages, list/card UI.
+
+#### 4.2.2 Enrichment Workspace
+
+**Purpose:** Provide a controlled boundary between local data and external AI-assisted enrichment.
+
+**Responsibilities:**
+
+- Generate a versioned prompt payload from selected capture identifiers.
+- Accept pasted JSON, validate it, show a diff/preview, and require confirmation before applying changes.
+- Report row-level validation errors and leave the original capture batch recoverable.
+
+**Dependencies:** Versioned JSON schema, domain validator, import transaction, local audit metadata.
+
+#### 4.2.3 Vocabulary and Relationship Workspace
+
+**Purpose:** Edit and browse concepts, language entries, examples, lists, and typed relationships.
+
+**Responsibilities:**
+
+- Present list and card views as the primary navigation model.
+- Show relationships by type and direction without requiring a graph.
+- Allow a single concept to hold multiple language entries and examples.
+
+**Dependencies:** Concept, entry, example, list, and relationship repositories.
+
+#### 4.2.4 Review Workspace
+
+**Purpose:** Review due language entries and update only the selected language's learning state.
+
+**Responsibilities:**
+
+- Select due and new entries by language.
+- Record a rating and scheduler result.
+- Display examples, relationships, and optional cross-language context without combining mastery states.
+
+**Dependencies:** Review-state repository, deterministic scheduler, entry/example queries.
+
+#### 4.2.5 Storage and Portability Layer
+
+**Purpose:** Keep persistence and portability independent of UI code.
+
+**Responsibilities:**
+
+- Persist versioned domain records in IndexedDB.
+- Execute transaction-safe JSON export/import.
+- Run CSV migration as a staged, reviewable process.
+- Keep schema version and migration metadata with exported data.
+
+**Dependencies:** IndexedDB adapter, JSON serializer, CSV parser, schema validators.
+
+### 4.3 Data Model
+
+The model uses stable opaque identifiers and ISO timestamps. Domain records should use explicit `createdAt`, `updatedAt`, and optional `archivedAt` fields. All persisted JSON is versioned so future migrations can be deterministic.
+
+| Entity | Key Fields | Relationships and Rules |
+|--------|------------|-------------------------|
+| `Concept` | `id`, `label`, `notes`, `tags`, timestamps, archive state | Shared lexical grouping; may contain one entry per supported language in the MVP. |
+| `LanguageEntry` | `id`, `conceptId`, `language`, `writtenForm`, `reading`, `meaning`, `notes`, timestamps | `language` is one of `zh`, `ja`, or `ko`; owns its own review state. |
+| `Example` | `id`, `languageEntryId`, `text`, `translation`, `notes`, ordering, archive state | Multiple examples are allowed for every language entry. |
+| `Relationship` | `id`, `sourceConceptId`, `targetConceptId`, `type`, `direction`, `note` | Typed link between concepts; relationship types are a controlled registry, not free-form graph edges. |
+| `ReviewState` | `languageEntryId`, `status`, `mastery`, `dueAt`, `interval`, `repetitions`, `lapses`, `lastReviewedAt` | Exactly one independent state per language entry; never shared across languages. |
+| `CaptureItem` | `id`, `sourceText`, `language`, `notes`, `tags`, `status`, `batchId`, timestamps | MVP capture language is Chinese; conversion to a concept remains traceable. |
+| `List` | `id`, `name`, `description`, timestamps | User-curated grouping of concepts or entries; membership should be explicit and orderable. |
+| `ListMembership` | `listId`, `targetId`, `targetType`, `position` | Keeps list organization separate from lexical relationships. |
+| `LegacyFieldSet` | `recordId`, `source`, `fields` | Holds unmapped CSV columns and values so migration is loss-minimizing. |
+| `BackupMetadata` | `format`, `schemaVersion`, `exportedAt`, `applicationVersion` | Describes the JSON envelope and migration path. |
+
+#### 4.3.1 Relationship Type Registry
+
+The first registry should cover the user's practical word-family needs without pretending every connection is equivalent. Candidate types are `synonym`, `antonym`, `related`, `word_family`, `collocation`, `formal_variant`, `informal_variant`, `compound`, and `contrast`. Each type must define whether it is symmetric, directed, or requires a paired inverse when persisted. The registry is domain data and can expand without changing the storage shape.
+
+#### 4.3.2 17-Column CSV Migration Contract
+
+The CSV importer must not assume that the 17 columns are already normalized. It should:
+
+1. Detect and display the incoming headers and row count.
+2. Offer a mapping from normalized headers to first-class fields such as written form, reading, meaning, language, example, tags, and notes.
+3. Preserve every unmapped column under `LegacyFieldSet` with its original header and raw value.
+4. Flag ambiguous headers, duplicate candidate matches, malformed rows, and unsupported language values for review.
+5. Create a migration report with imported, skipped, repaired, and unresolved row counts.
+6. Allow the user to commit the staged migration only after reviewing the report.
+
+The 17-column header mapping is a migration fixture concern, not an invented product contract. The real headers have now been captured and are recorded in [`tests/fixtures/legacy-csv/SHAPE.md`](tests/fixtures/legacy-csv/SHAPE.md) alongside the fixture itself:
+
+`汉字`, `Pinyin`, `Meaning (EN)`, `Part of Speech`, `Example Sentence (Mandarin)`, `English Translation`, `Grammar Notes`, `Register / Tone`, `Collocations`, `Japanese Equivalent`, `Japanese Reading`, `Korean Equivalent`, `Korean Reading`, `Cross-language Nuance Notes`, `Difficulty Rating (1-5)`, `Review Status`, `Tags`.
+
+Measured shape: UTF-8 with no byte order mark, comma delimiter, CRLF line endings, no trailing newline, 13 lines (1 header plus 12 data rows), 17 fields on every row, two quoted fields in the whole file. One row becomes one `Concept` with up to three `LanguageEntry` records, not three rows.
+
+The fixture carries eleven documented edge cases, including two incompatible pinyin formats, a Kangxi radical (U+2F3C) standing in for 心, a raw CC-CEDICT entry in the meaning column, two different separators inside `Collocations`, and a `Review Status` enum (`Learning`, `Familiar`, `Mastered`) that does not match `ReviewState.status`. Mapping decisions remain open; the table in `SHAPE.md` is a proposal, not an approved mapping.
+
+### 4.4 Capture and Enrichment Workflow
+
+The capture flow is intentionally two-stage:
+
+1. The user quickly adds Chinese source items to the inbox.
+2. The user selects a batch and copies a generated prompt/payload.
+3. An external AI tool may produce structured JSON using the supplied schema.
+4. The user pastes the JSON into LEXI.
+5. LEXI validates version, identifiers, language values, required fields, examples, relationships, and duplicate references.
+6. LEXI shows a preview and field-level changes.
+7. On confirmation, a transaction converts valid items into concepts and language entries while retaining the capture-to-concept link.
+
+Uncertain or incomplete enrichment should be preserved as reviewable data, not silently discarded or presented as authoritative. The user remains the source of truth for accepting changes.
+
+### 4.5 Review Scheduling
+
+Review state is attached to `LanguageEntry`, so Chinese, Japanese, and Korean progress is independent even when entries share a concept. The MVP scheduler is deterministic and local. It exposes ratings such as `again`, `hard`, `good`, and `easy`, and records the input timestamp, previous state, next due time, interval, repetitions, and lapses.
+
+The initial policy should be a small, testable interval policy rather than a cloud-dependent algorithm: `again` returns the item to a learning step and increments lapses; `hard` grows the interval conservatively; `good` advances the normal interval; `easy` advances more quickly with a bounded maximum. Exact interval constants belong in one domain policy and must be covered by fixtures. The policy may be tuned after real review data is available, but changing it must not rewrite historical review events or merge language states.
+
+### 4.6 JSON Backup and Restore
+
+The JSON format is an envelope containing `format`, `schemaVersion`, `exportedAt`, `applicationVersion`, and collections for every persisted entity. Restore is staged before commit: validate the envelope, validate record shapes, detect identifier collisions, summarize additions/updates/archives, and require user confirmation. A restore must either commit as one transaction or leave the existing local database unchanged. The MVP does not synchronize two devices or resolve concurrent edits.
+
+### 4.7 UI and Interaction Principles
+
+- Use list and card layouts for the primary vocabulary, relationship, inbox, and review surfaces.
+- Make CJK text readable with appropriate line height, wrapping, and visible language labels.
+- Keep edit forms explicit about language and whether a field is shared or language-specific.
+- Show relationship type and direction in every relationship row/card.
+- Make batch operations previewable and reversible where possible.
+- Keep the external AI boundary visible; never imply that pasted enrichment was generated or verified by LEXI.
+- Choose any component library later only if it supports the above requirements and existing project conventions.
+
+## 5. Integration Points
+
+### 5.1 Internal Systems
+
+| System | Integration Type | Purpose |
+|--------|------------------|---------|
+| IndexedDB adapter | Browser storage | Persist live local data and review state. |
+| JSON serializer/validator | Local module | Export, validate, preview, and restore portable backups. |
+| CSV migration adapter | Local module | Stage and import the existing 17-column CSV. |
+| Scheduler policy | Pure domain module | Compute deterministic language-specific review state transitions. |
+
+### 5.2 External Systems
+
+| System | Integration Type | Purpose |
+|--------|------------------|---------|
+| External AI tool | Manual copy/paste | Optional batch enrichment from a generated prompt and pasted JSON. |
+| Local file picker/download | Browser file APIs | Import/export CSV and JSON without a backend. |
+
+No external system receives data automatically in the MVP.
+
+## 6. Security Considerations
+
+### 6.1 Authentication
+
+There is no account or authentication in the MVP. The browser profile and the user's device are the initial security boundary. A future public deployment must add an explicit identity and synchronization decision rather than assuming that local storage provides account security.
+
+### 6.2 Authorization
+
+All local records are controlled by the current user of the browser profile. The domain model should still keep ownership and sharing metadata extensible so future public features do not require a destructive data migration.
+
+### 6.3 Data Protection
+
+Vocabulary data may be private and must not be transmitted silently. Backup files should be treated as sensitive user data. Pasted JSON must be treated as untrusted input and validated before persistence. The UI should distinguish local data from content copied to an external AI tool.
+
+### 6.4 Audit Logging
+
+The MVP does not require a server audit trail. It should retain local timestamps and migration/restore metadata sufficient to explain when a batch or backup was applied. Avoid storing external AI prompts or pasted payloads beyond what the user explicitly accepts unless a later privacy decision authorizes it.
+
+## 7. Error Handling
+
+### 7.1 Error Categories
+
+| Category | Handling Strategy |
+|----------|-------------------|
+| Input validation | Keep the source intact, identify the field and row, and offer correction before commit. |
+| Migration ambiguity | Stage the import, show mapping conflicts, and require user resolution. |
+| Enrichment mismatch | Reject unsupported versions, IDs, languages, and references without partially applying the batch. |
+| Storage failure | Surface a recoverable error, do not report success, and preserve the user's current input where possible. |
+| Restore conflict | Show a summary of collisions and require an explicit merge/replace decision. |
+| Scheduler failure | Keep the previous review state and report the affected entry; never silently mark it reviewed. |
+
+### 7.2 Error Codes
+
+| Code | Message | Resolution |
+|------|---------|------------|
+| `LEXI-CSV-001` | CSV headers are ambiguous or incomplete. | Review mappings and preserve unresolved columns as legacy fields. |
+| `LEXI-JSON-001` | Backup or enrichment JSON is invalid. | Correct the JSON or re-export from the known schema. |
+| `LEXI-JSON-002` | JSON schema version is unsupported. | Use a supported export or add an explicit migration. |
+| `LEXI-REF-001` | A relationship references an unknown concept. | Remove/fix the reference or import the target concept first. |
+| `LEXI-DB-001` | Local storage could not commit the change. | Retry, export available data, and inspect browser storage capacity. |
+| `LEXI-REVIEW-001` | Review state could not be updated. | Keep the previous state and retry the review. |
+
+## 8. Testing Strategy
+
+### 8.1 Unit Testing
+
+- Test entity validation, relationship registry rules, language isolation, archive behavior, and scheduler transitions as pure TypeScript domain logic.
+- Test JSON envelope validation and CSV header normalization with deterministic fixtures.
+- Test prompt serialization so identifiers and schema version cannot drift silently.
+
+### 8.2 Integration Testing
+
+- Use an isolated IndexedDB database for repository tests.
+- Verify transaction rollback when one enrichment row or restore record is invalid.
+- Verify JSON round trips for concepts, entries, examples, relationships, lists, capture items, legacy fields, and review states.
+- Verify migration reports for valid, malformed, duplicated, and partially mapped 17-column CSV rows.
+
+### 8.3 User Acceptance Testing
+
+- Capture Chinese items rapidly, enrich a batch, review the preview, and confirm the resulting cards.
+- Add multiple Chinese, Japanese, and Korean examples and verify they remain attached to the correct language entry.
+- Review the same concept in two languages and verify mastery and due dates remain independent.
+- Create typed relationships and browse them in lists/cards without a graph.
+- Export, clear or replace a test database, restore JSON, and verify the collection is equivalent.
+- Run the core workflows with the browser network disabled.
+
+## 9. Deployment
+
+### 9.1 Prerequisites
+
+- A browser with IndexedDB and file upload/download support.
+- A Next.js project configured for TypeScript and Tailwind CSS.
+- No server-side database, model API, or account service is required for MVP behavior.
+
+### 9.2 Deployment Steps
+
+1. Build the client application using the approved Next.js, TypeScript, and Tailwind conventions.
+2. Run domain, storage, migration, and browser acceptance tests against representative vocabulary fixtures.
+3. Publish the browser bundle to the chosen static or compatible Next.js host, or run locally for personal use.
+4. Provide an initial JSON backup/export path before users begin substantial capture work.
+
+### 9.3 Rollback Procedure
+
+1. Preserve the user's latest JSON backup before changing the application version.
+2. Revert the deployed client bundle to the last known-good version.
+3. Do not run an irreversible database migration without a tested reverse or backup-restore path.
+4. If a schema migration is defective, restore the last valid JSON backup into the known-good version and retain the failed migration report.
+
+## 10. References
+
+- [AGENTS.md](AGENTS.md) — project operating rules and approved decisions.
+- [BACKLOG.md](BACKLOG.md) — ordered delivery plan and acceptance criteria.
+- Referenced conversation: “Design Multilingual Flashcards” — source of the approved LEXI direction, local-first storage, capture/enrichment workflow, relationships, and independent review decisions.
+- Existing 17-column CSV — migration input to be inspected and fixture-tested before automatic field mappings are finalized.
+
+## 11. Decision Log
+
+| ID | Date | Decision | Rationale | Status |
+|----|------|----------|-----------|--------|
+| D-001 | 2026-10-11 | Application implementation is authorized. | The planning contract (domain model, persistence, migration, enrichment, review) is complete enough to implement, and the remaining risk sits in the UI mapping, which is cheaper to validate in code than in prose. AGENTS.md rule 3 is satisfied by this record. | Accepted |
+| D-002 | 2026-10-11 | The visual language of the three reference screens is adopted verbatim; their information architecture is not. | The reference screens depict a generic English-learning product. Leaderboards, courses, video lessons, and collaborative play are out of scope (§2.2) and deferred in [BACKLOG.md](BACKLOG.md). [DESIGN.md](DESIGN.md) §10 is the binding component-by-component mapping. | Accepted |
+| D-003 | 2026-10-11 | Dark mode uses derived tokens; the previous "about 20% less lightness" rule is withdrawn. | Applied literally to these ~98%-lightness pastels, that rule yields neon accents (`#ffc5d8` → `#ff3d7d`) and contradicts the project's own no-saturation constraint. Derived values preserve hue and cap saturation instead. | Accepted |
+| D-004 | 2026-10-11 | Micro-animations use the `motion` library, driven by the motion tokens and gated on `prefers-reduced-motion`. | One animation dependency, token-driven durations, and an accessibility requirement that transforms are cancelled for reduced-motion users. | Accepted |
+| D-005 | 2026-10-11 | The Dashboard is a separate screen from the Inbox. The pill nav is Dashboard, Inbox, Vocabulary, Review; Relationships is reached from the left rail. | The dashboard cards summarise review activity across languages, which is a different job from capturing Chinese text. Keeping the nav at four items also preserves the reference layout. [DESIGN.md](DESIGN.md) §10.1 records the mapping. | Accepted |
+| D-006 | 2026-10-11 | CSV migration (LEXI-001, LEXI-009, LEXI-010, LEXI-011) is deferred until the real 17-column file is available. | §4.3.2 already forbids finalising automatic mappings from assumption. Deferring is the only option that does not invent the migration contract. | Accepted |
+| D-007 | 2026-10-11 | Chinese, Japanese, and Korean text uses self-hosted Noto Sans SC/JP/KR alongside Urbanist. | Urbanist has no CJK glyphs, and NFR-006 requires readable CJK. `next/font` does not expose the CJK subsets for these families, so the full families are self-hosted at roughly 14 MB, which is acceptable for a local-first app that must work offline. | Accepted |
+| D-008 | 2026-10-11 | Icons come from Lucide React, behind one wrapper that holds size and stroke defaults. | A single icon library keeps stroke logic consistent, and centralising the defaults stops size and stroke values spreading through components. | Accepted |
+| D-009 | 2026-10-11 | The domain layer validates with `zod` and is tested with `vitest`. | §7.1 requires field-level validation errors and §8.1 requires domain behaviour tested as pure TypeScript. Zod supplies the field paths the error contract in §7.2 needs, and both tools stay outside the UI and storage layers. | Accepted |
+| D-010 | 2026-10-12 | The real 17-column CSV shape is captured; LEXI-001 is complete and Phase 2 is unblocked. | §4.3.2 required the real headers and representative edge cases before any automatic mapping. Both now exist in `tests/fixtures/legacy-csv/`. The mapping itself is still open, so LEXI-009 must not finalise field mappings from the fixture alone. | Accepted |
+| D-011 | 2026-10-12 | `ReviewState.status` is extended to `new`, `learning`, `familiar`, `review`, `relearning`, `mastered`. | The legacy CSV uses `Learning`, `Familiar` and `Mastered`, and the owner wants those values to map directly rather than be folded into `review`. The ladder runs new to mastered, with `relearning` sitting at the learning step after a lapse. | Accepted |
+| D-012 | 2026-10-12 | Pinyin is stored and displayed with diacritics; numbered tones are converted on import. | Two CSV rows use numbered tones (`a1n jia3n`, `ba4 le`) and ten use diacritics. The owner wants tone marks visible in the app, so one reading field cannot hold both formats. `domain/pinyin.ts` converts, and the raw string is preserved in `LegacyFieldSet`. | Accepted |
+| D-013 | 2026-10-12 | CSV `Collocations` becomes `collocation` relationships, with a concept created for each fragment. | The owner needs the collocations as relationships rather than as notes. Because fragments such as `解决问题` are not concepts in the CSV, the importer must create them, which is a deliberate expansion of the imported concept set. | Accepted |
+| D-014 | 2026-10-12 | The importer repairs nothing in the source data. | The legacy file contains a Kangxi radical standing in for 心, five spellings of two parts of speech, and several misclassifications. The owner asked that the CSV not be fixed. Unmapped columns still go to `LegacyFieldSet` per FR-002, but the importer applies no heuristics and judges no values. | Accepted |
+
+## Appendix
+
+### A. Glossary
+
+| Term | Definition |
+|------|------------|
+| Concept | Shared lexical grouping that can connect language-specific entries. |
+| Language entry | A Chinese, Japanese, or Korean representation with its own learning state. |
+| Capture item | An inbox record captured before it becomes a fully edited concept. |
+| Typed relationship | A domain link with a declared meaning such as synonym, antonym, or word family. |
+| Mastery | Language-specific learning status derived from review history and current state. |
+| Enrichment | Optional batch completion of structured vocabulary data through the external prompt/paste workflow. |
+| Legacy field | A CSV value preserved because it has not yet been mapped to a first-class field. |
+
+### B. Change History
+
+| Version | Date | Author | Changes |
+|---------|------|--------|---------|
+| 1.0 | 2026-10-11 | Project maintainer and Codex | Initial approved planning specification for LEXI. |
+| 1.1 | 2026-10-11 | Project maintainer and Hermes | Authorized implementation (D-001); adopted the reference visual language without its information architecture (D-002); corrected the dark-mode derivation rule (D-003); adopted `motion` for micro-animations (D-004). |
+| 1.2 | 2026-10-11 | Project maintainer and Hermes | Split the Dashboard from the Inbox and fixed the navigation (D-005); deferred CSV migration until the real file is available (D-006); adopted self-hosted Noto CJK families (D-007); adopted Lucide React for icons (D-008). |
+| 1.3 | 2026-10-11 | Project maintainer and Hermes | Added the domain layer: versioned entity schemas, the relationship type registry, language-isolated review state and the backup envelope with reference integrity checks; adopted zod and vitest (D-009). |
+| 1.4 | 2026-10-12 | Project maintainer and Hermes | Captured the real 17-column CSV shape and edge cases; LEXI-001 complete and Phase 2 unblocked (D-010). |
+| 1.5 | 2026-10-12 | Project maintainer and Hermes | Resolved the four CSV mapping questions: extended the review status ladder (D-011), adopted diacritic pinyin with conversion on import (D-012), collocations become relationships with generated concepts (D-013), and the importer repairs nothing (D-014). |

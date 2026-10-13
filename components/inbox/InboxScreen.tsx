@@ -1,0 +1,359 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
+import { SegmentedPills } from "../ui/SegmentedPills";
+import { CaptureRow } from "./CaptureRow";
+import { useCaptureInbox } from "./useCaptureInbox";
+import { CAPTURE_EVENT } from "../shell/AppShell";
+import { buildEnrichmentPrompt } from "@/application/enrichment";
+import { formatEnrichmentIssues } from "@/domain/enrichment";
+import type { CaptureItem, CaptureStatus } from "@/domain/entities";
+
+const STATUS_FILTERS = ["All", "Captured", "Archived"] as const;
+type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+function filterToStatus(value: StatusFilter): CaptureStatus | "all" {
+  if (value === "Captured") return "captured";
+  if (value === "Archived") return "archived";
+  return "all";
+}
+
+function statusToFilter(status: CaptureStatus | "all"): StatusFilter {
+  if (status === "captured") return "Captured";
+  if (status === "archived") return "Archived";
+  return "All";
+}
+
+type EditDraft = { sourceText: string; notes: string; tags: string };
+
+export function InboxScreen() {
+  const inbox = useCaptureInbox();
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+
+  const [draft, setDraft] = useState("");
+  const [notes, setNotes] = useState("");
+  const [tags, setTags] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft>({ sourceText: "", notes: "", tags: "" });
+  const [promptText, setPromptText] = useState<string | null>(null);
+  const [promptMessage, setPromptMessage] = useState<string | null>(null);
+  const [promptIssues, setPromptIssues] = useState<readonly string[]>([]);
+
+  useEffect(() => {
+    function focusComposer() {
+      composerRef.current?.focus();
+    }
+    window.addEventListener(CAPTURE_EVENT, focusComposer);
+    return () => window.removeEventListener(CAPTURE_EVENT, focusComposer);
+  }, []);
+
+  async function submitCapture() {
+    const sourceText = draft.trim();
+    if (!sourceText) return;
+    const saved = await inbox.add({
+      sourceText,
+      notes,
+      tags: tags.split(",").map((tag) => tag.trim()),
+    });
+    if (saved) {
+      setDraft("");
+      setNotes("");
+      setTags("");
+      composerRef.current?.focus();
+    }
+  }
+
+  const startEditing = useCallback((item: CaptureItem) => {
+    setEditingId(item.id);
+    setEditDraft({
+      sourceText: item.sourceText,
+      notes: item.notes,
+      tags: item.tags.join(", "),
+    });
+  }, []);
+
+  async function saveEditing() {
+    if (!editingId) return;
+    const saved = await inbox.edit(editingId, {
+      sourceText: editDraft.sourceText,
+      notes: editDraft.notes,
+      tags: editDraft.tags.split(",").map((tag) => tag.trim()),
+    });
+    if (saved) setEditingId(null);
+  }
+
+  async function makePrompt() {
+    if (!inbox.db || inbox.selectedCount === 0) return;
+    setPromptMessage(null);
+
+    const result = await buildEnrichmentPrompt(inbox.db, [...inbox.selected]);
+    if (!result.ok) {
+      setPromptIssues(formatEnrichmentIssues(result.issues));
+      setPromptText(null);
+      return;
+    }
+
+    setPromptIssues([]);
+    setPromptText(result.value.text);
+
+    try {
+      await navigator.clipboard.writeText(result.value.text);
+      setPromptMessage(`Copied the prompt for ${result.value.itemCount} captures.`);
+    } catch {
+      setPromptMessage("Your browser blocked the clipboard. Copy the text below.");
+      window.setTimeout(() => promptRef.current?.select(), 0);
+    }
+  }
+
+  const statusFilter = statusToFilter(inbox.statusFilter);
+
+  return (
+    <>
+      <h1 className="page-title">Inbox</h1>
+      <p className="card-sub">
+        Capture Chinese words as they come up, then enrich a batch somewhere else.
+      </p>
+
+      {inbox.dbError && (
+        <p className="rounded-[var(--radius-inner)] bg-[var(--color-icon-tile-warm)] p-[var(--space-3)] text-[length:var(--text-label)]">
+          {inbox.dbError} Nothing you capture will be kept.
+        </p>
+      )}
+
+      <Card title="Quick capture" subtitle="One word or phrase per entry">
+        <div className="flex flex-col gap-[var(--space-3)]">
+          <label className="card-sub" htmlFor="capture-text">
+            Chinese text
+          </label>
+          <textarea
+            id="capture-text"
+            ref={composerRef}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            rows={2}
+            placeholder="空调"
+            aria-invalid={inbox.issues.length > 0}
+            className="cjk-zh w-full resize-none rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)] text-[length:var(--text-card-title)] text-[var(--color-ink)]"
+          />
+
+          <div className="grid gap-[var(--space-3)] md:grid-cols-2">
+            <div className="flex flex-col gap-[var(--space-2)]">
+              <label className="card-sub" htmlFor="capture-notes">
+                Notes
+              </label>
+              <input
+                id="capture-notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Where you saw it"
+                className="w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)] text-[var(--color-ink)]"
+              />
+            </div>
+            <div className="flex flex-col gap-[var(--space-2)]">
+              <label className="card-sub" htmlFor="capture-tags">
+                Tags
+              </label>
+              <input
+                id="capture-tags"
+                value={tags}
+                onChange={(event) => setTags(event.target.value)}
+                placeholder="home, hsk4"
+                className="w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)] text-[var(--color-ink)]"
+              />
+            </div>
+          </div>
+
+          {inbox.issues.length > 0 && (
+            <ul role="alert" className="flex flex-col gap-[var(--space-1)]">
+              {inbox.issues.map((entry) => (
+                <li
+                  key={`${entry.path}-${entry.message}`}
+                  className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]"
+                >
+                  {entry.message}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <button type="button" onClick={submitCapture} className="pill pill-ink h-9 self-start">
+            Add to inbox
+            <Icon name="plus" size={16} />
+          </button>
+        </div>
+      </Card>
+
+      <Card
+        title={inbox.items.length === 1 ? "1 capture item" : `${inbox.items.length} capture items`}
+        subtitle="Select a batch, then copy the enrichment prompt"
+        control={
+          <span className="chip" aria-live="polite">
+            {inbox.selectedCount} selected
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-[var(--space-3)] md:flex-row md:items-center md:justify-between">
+          <SegmentedPills
+            options={STATUS_FILTERS}
+            value={statusFilter}
+            label="Filter by status"
+            onChange={(value) => inbox.setStatusFilter(filterToStatus(value))}
+          />
+          <div className="flex flex-col gap-[var(--space-1)]">
+            <label className="sr-only" htmlFor="capture-search">
+              Search captures
+            </label>
+            <input
+              id="capture-search"
+              type="search"
+              value={inbox.query}
+              onChange={(event) => inbox.setQuery(event.target.value)}
+              placeholder="Search text, notes or tags"
+              className="w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)] text-[var(--color-ink)] md:w-[280px]"
+            />
+          </div>
+        </div>
+
+        {inbox.loading && inbox.dbStatus === "opening" ? (
+          <p className="card-sub">Loading your inbox</p>
+        ) : inbox.items.length === 0 ? (
+          <p className="card-sub">
+            {statusFilter === "Archived"
+              ? "Nothing archived. Archived words keep their notes and tags, so you can bring them back."
+              : "No captures here yet. Add a Chinese word above to start your inbox."}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-[var(--space-2)]">
+            {inbox.items.map((item) =>
+              editingId === item.id ? (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]"
+                >
+                  <label className="sr-only" htmlFor={`edit-text-${item.id}`}>
+                    Chinese text
+                  </label>
+                  <input
+                    id={`edit-text-${item.id}`}
+                    value={editDraft.sourceText}
+                    onChange={(event) =>
+                      setEditDraft({ ...editDraft, sourceText: event.target.value })
+                    }
+                    className="cjk-zh rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
+                  />
+                  <label className="sr-only" htmlFor={`edit-notes-${item.id}`}>
+                    Notes
+                  </label>
+                  <input
+                    id={`edit-notes-${item.id}`}
+                    value={editDraft.notes}
+                    onChange={(event) => setEditDraft({ ...editDraft, notes: event.target.value })}
+                    placeholder="Notes"
+                    className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
+                  />
+                  <label className="sr-only" htmlFor={`edit-tags-${item.id}`}>
+                    Tags
+                  </label>
+                  <input
+                    id={`edit-tags-${item.id}`}
+                    value={editDraft.tags}
+                    onChange={(event) => setEditDraft({ ...editDraft, tags: event.target.value })}
+                    placeholder="home, hsk4"
+                    className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
+                  />
+                  <div className="flex gap-[var(--space-2)]">
+                    <button type="button" onClick={saveEditing} className="pill pill-ink h-8">
+                      Save
+                      <Icon name="check" size={16} />
+                    </button>
+                    <button type="button" onClick={() => setEditingId(null)} className="pill h-8">
+                      Cancel
+                    </button>
+                  </div>
+                </li>
+              ) : (
+                <li key={item.id}>
+                  <CaptureRow
+                    item={item}
+                    selected={inbox.selected.has(item.id)}
+                    onToggle={inbox.toggleSelected}
+                    onEdit={startEditing}
+                    onArchive={inbox.archive}
+                    onRestore={inbox.restore}
+                  />
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+
+        <div className="mt-[var(--space-4)] flex flex-wrap items-center justify-between gap-[var(--space-3)]">
+          <p className="card-sub">
+            {inbox.selectedCount === 0
+              ? "Select captures to build an enrichment batch."
+              : `${inbox.selectedCount} selected.`}
+          </p>
+          <div className="flex flex-wrap gap-[var(--space-2)]">
+            {inbox.selectedCount > 0 && (
+              <button type="button" onClick={inbox.clearSelection} className="pill h-9">
+                Clear selection
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={makePrompt}
+              className="pill pill-ink h-9"
+              disabled={inbox.selectedCount === 0}
+              aria-disabled={inbox.selectedCount === 0}
+            >
+              Copy enrichment prompt
+              <Icon name="arrow-right" size={16} />
+            </button>
+          </div>
+        </div>
+
+        {promptMessage && (
+          <p role="status" className="card-sub mt-[var(--space-3)]">
+            {promptMessage}{" "}
+            <Link href="/enrich" className="underline">
+              Paste the response in Enrich
+            </Link>
+            .
+          </p>
+        )}
+
+        {promptIssues.length > 0 && (
+          <ul role="alert" className="mt-[var(--space-3)] flex flex-col gap-[var(--space-1)]">
+            {promptIssues.map((line) => (
+              <li key={line} className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+                {line}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {promptText && (
+          <details className="mt-[var(--space-3)]">
+            <summary className="card-sub cursor-pointer">Show the prompt</summary>
+            <label className="sr-only" htmlFor="prompt-output">
+              Enrichment prompt
+            </label>
+            <textarea
+              id="prompt-output"
+              ref={promptRef}
+              readOnly
+              value={promptText}
+              rows={10}
+              onFocus={(event) => event.currentTarget.select()}
+              className="mt-[var(--space-2)] w-full rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)] font-mono text-[length:var(--text-caption)]"
+            />
+          </details>
+        )}
+      </Card>
+    </>
+  );
+}
