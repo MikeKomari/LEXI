@@ -274,6 +274,11 @@ export function deleteLexiDatabase(name: string, factory: IDBFactory = globalThi
     const req = factory.deleteDatabase(name);
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error ?? new Error("Could not delete the database"));
-    req.onblocked = () => resolve();
+
+    // onblocked must not be treated as completion. It means another connection is
+    // still open, so the delete has not happened yet and is still queued: it fires
+    // onsuccess once that connection closes. Resolving here would report a success
+    // that never occurred and leave the delete pending, and the next open of the
+    // same name would then block behind it and hang.
   });
 }
