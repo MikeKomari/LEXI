@@ -90,15 +90,29 @@ function RelationshipRowItem({
   };
 
   return (
-    <div className="row flex flex-col gap-[var(--space-2)]">
+    <div className="flex flex-col gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)] transition-colors">
       <div className="flex flex-wrap items-center gap-[var(--space-3)]">
-        <span className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
-          {row.source?.label ?? "missing concept"}
-        </span>
+        <div className="flex flex-wrap items-baseline gap-[var(--space-2)]">
+          {row.sourceForms && row.sourceForms.length > 0 && (
+            <span className="cjk text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
+              {row.sourceForms.join(" · ")}
+            </span>
+          )}
+          <span className="text-[length:var(--text-label)] font-[number:var(--weight-medium)] text-[var(--color-ink-muted)]">
+            {row.source?.label ?? "missing concept"}
+          </span>
+        </div>
         <Connector row={row} />
-        <span className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
-          {row.target?.label ?? "missing concept"}
-        </span>
+        <div className="flex flex-wrap items-baseline gap-[var(--space-2)]">
+          {row.targetForms && row.targetForms.length > 0 && (
+            <span className="cjk text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
+              {row.targetForms.join(" · ")}
+            </span>
+          )}
+          <span className="text-[length:var(--text-label)] font-[number:var(--weight-medium)] text-[var(--color-ink-muted)]">
+            {row.target?.label ?? "missing concept"}
+          </span>
+        </div>
         <Chip icon="relationships">{row.typeLabel}</Chip>
         {row.missingInverse && (
           <span className="text-[length:var(--text-caption)] text-[color:var(--color-icon-tile-warm)]">

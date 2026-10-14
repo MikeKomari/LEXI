@@ -37,6 +37,8 @@ export type RelationshipRow = {
   source: Concept | undefined;
   target: Concept | undefined;
   missingInverse: RelationshipType | undefined;
+  sourceForms?: string[];
+  targetForms?: string[];
 };
 
 export type RelationshipTypeOption = {
@@ -91,6 +93,8 @@ export function relationshipMatches(row: RelationshipRow, filter: RelationshipFi
     row.relationship.note,
     row.source?.label,
     row.target?.label,
+    ...(row.sourceForms ?? []),
+    ...(row.targetForms ?? []),
     ...(row.source?.tags ?? []),
     ...(row.target?.tags ?? []),
   ]
@@ -104,12 +108,23 @@ export async function listRelationships(
   filter: RelationshipFilter = {},
 ): Promise<RelationshipRow[]> {
   return db.run(async (stores) => {
-    const [relationships, concepts] = await Promise.all([
+    const [relationships, concepts, entries] = await Promise.all([
       stores.relationships.all({ includeArchived: true }),
       stores.concepts.all({ includeArchived: true }),
+      stores.languageEntries.all({ includeArchived: true }),
     ]);
 
     const byId = new Map<EntityId, Concept>(concepts.map((concept) => [concept.id, concept]));
+    const formsByConcept = new Map<EntityId, string[]>();
+    for (const entry of entries) {
+      const list = formsByConcept.get(entry.conceptId);
+      if (list) {
+        if (!list.includes(entry.writtenForm)) list.push(entry.writtenForm);
+      } else {
+        formsByConcept.set(entry.conceptId, [entry.writtenForm]);
+      }
+    }
+
     const live = relationships.filter((row) => row.archivedAt === undefined);
 
     return relationships
@@ -121,6 +136,8 @@ export async function listRelationships(
           source: byId.get(relationship.sourceConceptId),
           target: byId.get(relationship.targetConceptId),
           missingInverse: inverseMissing(relationship, live),
+          sourceForms: formsByConcept.get(relationship.sourceConceptId) ?? [],
+          targetForms: formsByConcept.get(relationship.targetConceptId) ?? [],
         };
       })
       .filter((row) => relationshipMatches(row, filter))

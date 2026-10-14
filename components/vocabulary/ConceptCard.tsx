@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import {
@@ -92,7 +93,12 @@ export function ConceptCard({ row, db, onChanged }: ConceptCardProps) {
     row.entries.find((entry) => entry.language === language);
 
   return (
-    <div className="card flex flex-col gap-[var(--space-3)]">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="card flex flex-col gap-[var(--space-3)]"
+    >
       <div className="flex flex-wrap items-start justify-between gap-[var(--space-3)]">
         <div className="flex min-w-0 flex-col gap-[var(--space-1)]">
           {editingConcept ? (
@@ -387,13 +393,20 @@ export function ConceptCard({ row, db, onChanged }: ConceptCardProps) {
                     {detail.relationships.map((view) => (
                       <li
                         key={view.relationship.id}
-                        className="flex items-center gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]"
+                        className="flex flex-wrap items-center gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]"
                       >
                         <Chip>{view.typeLabel}</Chip>
-                        <span className="cjk text-[length:var(--text-body)]">
-                          {view.other ? view.other.label : "Unknown concept"}
+                        <span className="flex flex-wrap items-baseline gap-[var(--space-2)]">
+                          {view.otherForms && view.otherForms.length > 0 && (
+                            <span className="cjk text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
+                              {view.otherForms.join(" · ")}
+                            </span>
+                          )}
+                          <span className="text-[length:var(--text-label)] text-[var(--color-ink-muted)]">
+                            {view.other ? view.other.label : "Unknown concept"}
+                          </span>
                         </span>
-                        <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+                        <span className="ml-auto text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
                           {view.outgoing ? "outgoing" : "incoming"}
                         </span>
                       </li>
@@ -405,6 +418,6 @@ export function ConceptCard({ row, db, onChanged }: ConceptCardProps) {
           )}
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }

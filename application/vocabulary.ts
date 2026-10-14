@@ -32,6 +32,7 @@ export type RelationshipView = {
   typeLabel: string;
   outgoing: boolean;
   other: Concept | undefined;
+  otherForms?: string[];
 };
 
 export type ConceptDetail = {
@@ -144,11 +145,15 @@ export async function getConceptDetail(
       relationships: relationships.map((relationship) => {
         const outgoing = relationship.sourceConceptId === conceptId;
         const otherId = outgoing ? relationship.targetConceptId : relationship.sourceConceptId;
+        const otherForms = allEntries
+          .filter((entry) => entry.conceptId === otherId)
+          .map((entry) => entry.writtenForm);
         return {
           relationship,
           typeLabel: relationshipLabel(relationship.type),
           outgoing,
           other: conceptById.get(otherId),
+          otherForms: [...new Set(otherForms)],
         };
       }),
     };

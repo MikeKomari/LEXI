@@ -231,8 +231,6 @@ button {
   border-radius: var(--radius-inner);
   padding: var(--space-3);
   transition: background-color var(--motion-fast) var(--ease-standard);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 56px;
 }
 
 .lesson-panel {

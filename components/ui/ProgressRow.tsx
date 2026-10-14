@@ -1,3 +1,7 @@
+"use client";
+
+import { motion } from "motion/react";
+
 type ProgressRowProps = {
   label: string;
   value: number;
@@ -12,9 +16,11 @@ export function ProgressRow({ label, value, accent }: ProgressRowProps) {
         <span className="text-[var(--color-ink-muted)]">{value}/100%</span>
       </div>
       <div className="progress-track" style={{ "--fill": accent } as React.CSSProperties}>
-        <div
-          className="progress-fill transition-[width] duration-[var(--motion-slow)] ease-[var(--ease-standard)]"
-          style={{ width: `${value}%` }}
+        <motion.div
+          className="progress-fill"
+          initial={{ width: "0%" }}
+          animate={{ width: `${value}%` }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         />
       </div>
     </div>

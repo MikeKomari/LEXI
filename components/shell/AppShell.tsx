@@ -22,9 +22,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh justify-center p-[var(--space-4)] md:items-center md:p-[var(--space-6)] lg:p-[var(--space-8)]">
       <motion.div
-        initial={{ opacity: 0, transform: "translateY(8px)" }}
-        animate={{ opacity: 1, transform: "translateY(0px)" }}
-        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         className="app-window surface-glass flex min-h-[calc(100dvh-var(--space-8)*2)] flex-col p-[var(--shell-padding)]"
       >
         <header className="flex flex-wrap items-center gap-[var(--space-3)] pb-[var(--space-5)]">

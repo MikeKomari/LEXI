@@ -31,16 +31,18 @@ export function PillNav() {
             {isActive && (
               <motion.span
                 layoutId={`${groupId}-nav`}
-                className="absolute inset-0 -z-10 rounded-[var(--radius-pill)] bg-[var(--color-ink)]"
+                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-ink)]"
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               />
             )}
             <Link
               href={item.href}
               aria-current={isActive ? "page" : undefined}
-              className={`pill h-9 ${isActive ? "text-[var(--color-ink-on-dark)]" : ""}`}
+              className={`pill relative h-9 transition-colors duration-150 ${
+                isActive ? "!bg-transparent text-[var(--color-ink-on-dark)]" : "text-[var(--color-ink)]"
+              }`}
             >
-              {item.label}
+              <span className="relative z-10 select-none">{item.label}</span>
             </Link>
           </motion.div>
         );

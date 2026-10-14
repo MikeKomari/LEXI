@@ -1,3 +1,7 @@
+"use client";
+
+import { motion } from "motion/react";
+
 type RankedRowProps = {
   label: string;
   badge: string;
@@ -20,9 +24,11 @@ export function RankedRow({ label, badge, value }: RankedRowProps) {
           </span>
         </div>
         <div className="ranked-track">
-          <div
-            className="ranked-fill transition-[width] duration-[var(--motion-slow)] ease-[var(--ease-standard)]"
-            style={{ width: `${value}%` }}
+          <motion.div
+            className="ranked-fill"
+            initial={{ width: "0%" }}
+            animate={{ width: `${value}%` }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           />
         </div>
       </div>

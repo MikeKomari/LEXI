@@ -1,22 +1,12 @@
 import type { Metadata } from "next";
-import { Urbanist } from "next/font/google";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import "../tokens.css";
 import "./globals.css";
 
 /*
  * Latin only. Chinese, Japanese and Korean come from the reader's own system
- * fonts through the --font-cjk-* tokens. Loading Noto CJK through next/font
- * added 351 woff2 files and roughly 14 MB to the build, against 900 KB of
- * JavaScript in total, and was the main reason the app felt slow.
+ * fonts through the --font-cjk-* tokens.
  */
-const urbanist = Urbanist({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  display: "swap",
-  variable: "--font-urbanist",
-});
-
 export const metadata: Metadata = {
   title: "LEXI",
   description: "Local-first multilingual vocabulary workspace for Chinese, Japanese, and Korean.",
@@ -27,8 +17,14 @@ const THEME_BOOTSTRAP = `try{var t=localStorage.getItem('lexi-theme');if(t==='da
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={urbanist.variable} suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&display=swap"
+          rel="stylesheet"
+        />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>

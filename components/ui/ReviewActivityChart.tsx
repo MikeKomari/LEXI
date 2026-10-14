@@ -119,7 +119,7 @@ export function ReviewActivityChart({ data }: { data: readonly ReviewPoint[] }) 
             ))}
           </defs>
 
-          {valuesByLanguage.map(({ language, values }) => {
+          {valuesByLanguage.map(({ language, values }, idx) => {
             const points = toPoints(values, max);
             return (
               <g key={language.code}>
@@ -128,18 +128,18 @@ export function ReviewActivityChart({ data }: { data: readonly ReviewPoint[] }) 
                   fill={`url(#${gradientPrefix}-${language.code})`}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.5, delay: idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
                 />
                 <motion.path
                   d={smoothPath(points)}
                   fill="none"
                   stroke={SERIES_COLOR[language.code]}
-                  strokeWidth={2}
+                  strokeWidth={2.5}
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{ duration: 0.7, delay: idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
                 />
               </g>
             );

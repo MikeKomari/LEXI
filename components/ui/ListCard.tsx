@@ -16,10 +16,11 @@ type ListCardProps = {
 export function ListCard({ name, description, entryCount, date, tint, index }: ListCardProps) {
   return (
     <motion.article
-      initial={{ opacity: 0, transform: "translateY(8px)" }}
-      animate={{ opacity: 1, transform: "translateY(0px)" }}
-      transition={{ duration: 0.22, delay: index * 0.04, ease: [0.22, 1, 0.36, 1] }}
-      className={`tinted-card ${tint} flex flex-col gap-[var(--space-4)]`}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -2 }}
+      transition={{ duration: 0.26, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
+      className={`tinted-card ${tint} flex flex-col gap-[var(--space-4)] transition-shadow duration-200 hover:shadow-md`}
     >
       <div className="flex items-start justify-between gap-[var(--space-3)]">
         <div className="flex flex-col gap-[var(--space-1)]">

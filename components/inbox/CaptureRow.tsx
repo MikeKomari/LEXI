@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { motion } from "motion/react";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
@@ -38,7 +39,10 @@ export const CaptureRow = memo(function CaptureRow({
   const isArchived = item.archivedAt !== undefined;
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className="row"
       style={{
         backgroundColor: selected
@@ -54,7 +58,7 @@ export const CaptureRow = memo(function CaptureRow({
         className="h-4 w-4 shrink-0 accent-[var(--color-ink)]"
       />
 
-      <span className="cjk-zh shrink-0 text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
+      <span className="cjk shrink-0 text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
         {item.sourceText}
       </span>
 
@@ -85,6 +89,6 @@ export const CaptureRow = memo(function CaptureRow({
       >
         <Icon name={isArchived ? "restore" : "archive"} size={16} />
       </button>
-    </div>
+    </motion.div>
   );
 });
