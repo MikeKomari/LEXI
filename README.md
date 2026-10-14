@@ -140,6 +140,17 @@ That clears it. It happens when `app/layout.tsx` changes its font configuration 
 
 Deploys to Vercel with no configuration. There is no server, no database, no environment variable and no secret to set, so importing the repository and letting Vercel run `npm install && npm run build` is the whole process.
 
+### Docker
+
+Build and run the containerized application using the multi-stage Dockerfile:
+
+```bash
+docker build -t lexi .
+docker run -p 3000:3000 lexi
+```
+
+Then visit `http://localhost:3000`.
+
 Two consequences worth understanding before pointing anyone at a URL:
 
 1. **Every visitor gets their own empty database.** IndexedDB is per browser profile. A deployed instance is not a shared or hosted copy of your vocabulary; it is the same app, and each browser filling it in has its own separate data. Your local records do not travel to the deployment, and two devices will not see each other's.
