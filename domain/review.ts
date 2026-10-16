@@ -182,3 +182,67 @@ export function assertLanguageIsolation(
 
   return ok(true);
 }
+
+export type ReviewRating = "again" | "hard" | "good" | "easy";
+
+export function scheduleReview(
+  previous: ReviewState,
+  rating: ReviewRating,
+  reviewedAt: IsoTimestamp,
+): ReviewState {
+  const atDate = new Date(reviewedAt);
+  let status: ReviewStatus = previous.status;
+  let interval = previous.interval;
+  let repetitions = previous.repetitions;
+  let lapses = previous.lapses;
+  let mastery = previous.mastery;
+
+  switch (rating) {
+    case "again": {
+      status = "relearning";
+      lapses += 1;
+      repetitions = 0;
+      interval = 1;
+      mastery = Math.max(0, mastery - 20);
+      break;
+    }
+    case "hard": {
+      status = previous.status === "new" ? "learning" : previous.status;
+      repetitions += 1;
+      interval = Math.max(1, Math.round((interval || 1) * 1.2));
+      mastery = Math.min(100, mastery + 10);
+      break;
+    }
+    case "good": {
+      repetitions += 1;
+      status = repetitions >= 3 ? "review" : "learning";
+      interval = interval === 0 ? 1 : interval === 1 ? 3 : Math.round(interval * 2);
+      mastery = Math.min(100, mastery + 20);
+      break;
+    }
+    case "easy": {
+      repetitions += 1;
+      status = repetitions >= 2 ? "review" : "familiar";
+      interval = interval === 0 ? 3 : Math.round(interval * 2.5);
+      mastery = Math.min(100, mastery + 30);
+      break;
+    }
+  }
+
+  if (mastery >= 95 && repetitions >= 5) {
+    status = "mastered";
+  }
+
+  const nextDue = new Date(atDate.getTime() + Math.max(1, interval) * 24 * 60 * 60 * 1000).toISOString();
+
+  return {
+    ...previous,
+    status,
+    mastery,
+    dueAt: nextDue,
+    interval,
+    repetitions,
+    lapses,
+    lastReviewedAt: reviewedAt,
+  };
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   archiveCaptureItem,
   createCaptureItem,
+  createCaptureItems,
   listCaptureItems,
   matchesCaptureFilter,
   restoreCaptureItem,
@@ -27,7 +28,7 @@ export function useCaptureInbox() {
   const { db, status, error } = useLexiDatabase();
   const [allItems, setAllItems] = useState<readonly CaptureItem[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<EntityId>>(() => new Set());
-  const [statusFilter, setStatusFilter] = useState<CaptureStatus | "all">("all");
+  const [statusFilter, setStatusFilter] = useState<CaptureStatus | "all">("captured");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [issues, setIssues] = useState<readonly DomainIssue[]>([]);
@@ -78,6 +79,21 @@ export function useCaptureInbox() {
     async (draft: CaptureDraft) => {
       if (!db) return false;
       const result = await createCaptureItem(db, draft);
+      if (!result.ok) {
+        setIssues(result.issues);
+        return false;
+      }
+      setIssues([]);
+      await refresh();
+      return true;
+    },
+    [db, refresh],
+  );
+
+  const addMany = useCallback(
+    async (drafts: readonly CaptureDraft[]) => {
+      if (!db || drafts.length === 0) return false;
+      const result = await createCaptureItems(db, drafts);
       if (!result.ok) {
         setIssues(result.issues);
         return false;
@@ -157,6 +173,7 @@ export function useCaptureInbox() {
     setQuery,
     issues,
     add,
+    addMany,
     edit,
     archive,
     restore,

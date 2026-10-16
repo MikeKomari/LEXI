@@ -9,6 +9,7 @@ import { useLexiDatabase } from "../DatabaseProvider";
 import type { LexiDatabase } from "@/application/repositories";
 import {
   archiveRelationship,
+  autoDetectRelationships,
   conceptOptions,
   createRelationship,
   listRelationships,
@@ -204,6 +205,27 @@ export function RelationshipsScreen() {
   const [newNote, setNewNote] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [autoDetecting, setAutoDetecting] = useState(false);
+  const [autoDetectMsg, setAutoDetectMsg] = useState("");
+
+  const handleAutoDetect = async () => {
+    if (!db) return;
+    setAutoDetecting(true);
+    setAutoDetectMsg("");
+    try {
+      const res = await autoDetectRelationships(db);
+      if (res.createdCount > 0) {
+        setAutoDetectMsg(`Successfully auto-detected and linked ${res.createdCount} relationships!`);
+      } else {
+        setAutoDetectMsg("No new word relationships detected among current vocabulary.");
+      }
+      await load();
+    } catch {
+      setAutoDetectMsg("Failed to auto-detect relationships.");
+    } finally {
+      setAutoDetecting(false);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 140);
@@ -274,7 +296,21 @@ export function RelationshipsScreen() {
       )}
 
       {counts && (
-        <Card title="Your link graph" subtitle="Counts across everything stored locally">
+        <Card
+          title="Your link graph"
+          subtitle="Counts across everything stored locally"
+          control={
+            <button
+              type="button"
+              onClick={handleAutoDetect}
+              disabled={autoDetecting || concepts.length < 2}
+              className="pill pill-ink h-8 text-[length:var(--text-caption)]"
+            >
+              <Icon name="relationships" size={16} />
+              {autoDetecting ? "Detecting..." : "Auto-detect relationships"}
+            </button>
+          }
+        >
           <div className="flex flex-wrap items-center gap-[var(--space-3)]">
             <span className="stat-value">{counts.total}</span>
             <span className="card-sub">relationships</span>
@@ -284,6 +320,11 @@ export function RelationshipsScreen() {
               </Chip>
             ))}
           </div>
+          {autoDetectMsg && (
+            <p className="rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-2)] text-[length:var(--text-caption)] text-[var(--color-ink)]">
+              {autoDetectMsg}
+            </p>
+          )}
           {counts.missingInverse > 0 && (
             <p className="text-[length:var(--text-caption)] text-[color:var(--color-icon-tile-warm)]">
               {counts.missingInverse} paired relationships have no counterpart yet.

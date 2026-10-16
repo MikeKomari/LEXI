@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LexiDatabase } from "@/application/repositories";
 import {
   archiveRelationship,
+  autoDetectRelationships,
   conceptOptions,
   createRelationship,
   listRelationships,
@@ -444,5 +445,31 @@ describe("concept options for a picker", () => {
     await seedFour();
     const labels = (await conceptOptions(db)).map((option) => option.label);
     expect([...labels].sort()).toEqual(labels);
+  });
+
+  describe("autoDetectRelationships", () => {
+    it("automatically detects compound relationships when one word is part of another", async () => {
+      await seedConcept("learn", "学");
+      await seedConcept("student", "学生");
+
+      const result = await autoDetectRelationships(db, { idSource: ids });
+      expect(result.createdCount).toBe(1);
+      expect(result.relationships[0]?.type).toBe("compound");
+      expect(result.relationships[0]?.note).toContain('Auto-detected: "学" is part of "学生"');
+
+      const listed = await listRelationships(db);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]?.relationship.type).toBe("compound");
+    });
+
+    it("automatically detects word families when words share Hanzi roots", async () => {
+      await seedConcept("study", "学习");
+      await seedConcept("student", "学生");
+
+      const result = await autoDetectRelationships(db, { idSource: ids });
+      expect(result.createdCount).toBe(1);
+      expect(result.relationships[0]?.type).toBe("word_family");
+      expect(result.relationships[0]?.note).toContain('Auto-detected: shares "学"');
+    });
   });
 });

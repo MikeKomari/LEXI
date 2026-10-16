@@ -52,17 +52,32 @@ export function InboxScreen() {
   }, []);
 
   async function submitCapture() {
-    const sourceText = draft.trim();
-    if (!sourceText) return;
-    const saved = await inbox.add({
-      sourceText,
+    const lines = draft
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (lines.length === 0) return;
+
+    const parsedTags = tags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+
+    const drafts = lines.map((line) => ({
+      sourceText: line,
       notes,
-      tags: tags.split(",").map((tag) => tag.trim()),
-    });
+      tags: parsedTags,
+    }));
+
+    const firstDraft = drafts[0];
+    if (!firstDraft) return;
+
+    const saved = drafts.length === 1 ? await inbox.add(firstDraft) : await inbox.addMany(drafts);
     if (saved) {
       setDraft("");
       setNotes("");
       setTags("");
+      inbox.setStatusFilter("captured");
       composerRef.current?.focus();
     }
   }
@@ -124,7 +139,7 @@ export function InboxScreen() {
         </p>
       )}
 
-      <Card title="Quick capture" subtitle="One word or phrase per entry">
+      <Card title="Quick capture" subtitle="Paste one or multiple words separated by enter">
         <div className="flex flex-col gap-[var(--space-3)]">
           <label className="card-sub" htmlFor="capture-text">
             Chinese text
@@ -134,8 +149,8 @@ export function InboxScreen() {
             ref={composerRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            rows={2}
-            placeholder="空调"
+            rows={3}
+            placeholder={"空调\n冰箱\n洗衣机"}
             aria-invalid={inbox.issues.length > 0}
             className="cjk-zh w-full resize-none rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)] text-[length:var(--text-card-title)] text-[var(--color-ink)]"
           />
@@ -180,10 +195,18 @@ export function InboxScreen() {
             </ul>
           )}
 
-          <button type="button" onClick={submitCapture} className="pill pill-ink h-9 self-start">
-            Add to inbox
-            <Icon name="plus" size={16} />
-          </button>
+          {(() => {
+            const linesCount = draft
+              .split(/\r?\n/)
+              .map((l) => l.trim())
+              .filter((l) => l.length > 0).length;
+            return (
+              <button type="button" onClick={submitCapture} className="pill pill-ink h-9 self-start">
+                {linesCount > 1 ? `Add ${linesCount} items to inbox` : "Add to inbox"}
+                <Icon name="plus" size={16} />
+              </button>
+            );
+          })()}
         </div>
       </Card>
 

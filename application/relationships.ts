@@ -14,6 +14,7 @@ import {
   expectedDirection,
   inverseMissing,
   inverseOf,
+  isSymmetric,
   relationshipLabel,
   requiresInverse,
   symmetryOf,
@@ -426,6 +427,133 @@ export async function restoreRelationship(
     if (partner) {
       await stores.relationships.restore(partner.id);
     }
+  });
+}
+
+export type AutoDetectResult = {
+  createdCount: number;
+  relationships: Relationship[];
+};
+
+export async function autoDetectRelationships(
+  db: LexiDatabase,
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<AutoDetectResult> {
+  const at = nowIso(options.clock);
+
+  return db.run(async (stores) => {
+    const concepts = await stores.concepts.all();
+    const entries = await stores.languageEntries.all();
+    const existingRelationships = await stores.relationships.all();
+
+    const existingPairs = new Set<string>();
+    for (const rel of existingRelationships) {
+      if (rel.archivedAt === undefined) {
+        existingPairs.add(`${rel.sourceConceptId}:${rel.targetConceptId}:${rel.type}`);
+        if (isSymmetric(rel.type)) {
+          existingPairs.add(`${rel.targetConceptId}:${rel.sourceConceptId}:${rel.type}`);
+        }
+      }
+    }
+
+    const byConcept = new Map<EntityId, LanguageEntry[]>();
+    for (const entry of entries) {
+      if (entry.archivedAt === undefined) {
+        const list = byConcept.get(entry.conceptId) ?? [];
+        list.push(entry);
+        byConcept.set(entry.conceptId, list);
+      }
+    }
+
+    const toCreate: Relationship[] = [];
+    const knownConceptIds = new Set(concepts.map((c) => c.id));
+
+    for (let i = 0; i < concepts.length; i++) {
+      for (let j = 0; j < concepts.length; j++) {
+        if (i === j) continue;
+        const source = concepts[i];
+        const target = concepts[j];
+        if (!source || !target) continue;
+
+        const sourceEntries = byConcept.get(source.id) ?? [];
+        const targetEntries = byConcept.get(target.id) ?? [];
+
+        for (const sEntry of sourceEntries) {
+          const sText = sEntry.writtenForm.trim();
+          if (!sText || sText.length === 0) continue;
+
+          for (const tEntry of targetEntries) {
+            const tText = tEntry.writtenForm.trim();
+            if (!tText || tText.length === 0) continue;
+            if (sText === tText) continue;
+
+            // 1. Compound detection: sText is a component of tText
+            if (tText.length > sText.length && tText.includes(sText)) {
+              const pairKey = `${source.id}:${target.id}:compound`;
+              if (!existingPairs.has(pairKey)) {
+                const relId = createId("relationship", options.idSource);
+                const rel: Relationship = {
+                  id: relId,
+                  sourceConceptId: source.id,
+                  targetConceptId: target.id,
+                  type: "compound",
+                  direction: expectedDirection("compound"),
+                  note: `Auto-detected: "${sText}" is part of "${tText}"`,
+                  createdAt: at,
+                  updatedAt: at,
+                };
+                if (validateRelationship(rel, knownConceptIds).ok) {
+                  toCreate.push(rel);
+                  existingPairs.add(pairKey);
+                }
+              }
+            }
+
+            // 2. Word family detection: both share a common root or Hanzi/Kanji character
+            if (
+              sText.length >= 2 &&
+              tText.length >= 2 &&
+              !tText.includes(sText) &&
+              !sText.includes(tText)
+            ) {
+              const sChars = new Set(sText.split(""));
+              const shared = [...tText].filter((char) => sChars.has(char));
+              if (shared.length > 0) {
+                const pairKey1 = `${source.id}:${target.id}:word_family`;
+                const pairKey2 = `${target.id}:${source.id}:word_family`;
+                if (!existingPairs.has(pairKey1) && !existingPairs.has(pairKey2)) {
+                  const relId = createId("relationship", options.idSource);
+                  const rel: Relationship = {
+                    id: relId,
+                    sourceConceptId: source.id,
+                    targetConceptId: target.id,
+                    type: "word_family",
+                    direction: expectedDirection("word_family"),
+                    note: `Auto-detected: shares "${shared.join(", ")}"`,
+                    createdAt: at,
+                    updatedAt: at,
+                  };
+                  if (validateRelationship(rel, knownConceptIds).ok) {
+                    toCreate.push(rel);
+                    existingPairs.add(pairKey1);
+                    existingPairs.add(pairKey2);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (toCreate.length > 0) {
+      await stores.relationships.putMany(toCreate);
+    }
+
+    return {
+      createdCount: toCreate.length,
+      relationships: toCreate,
+    };
   });
 }
 

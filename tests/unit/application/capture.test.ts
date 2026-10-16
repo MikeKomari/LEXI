@@ -4,6 +4,7 @@ import {
   archiveCaptureItem,
   countCaptureItems,
   createCaptureItem,
+  createCaptureItems,
   listCaptureItems,
   normalizeTags,
   restoreCaptureItem,
@@ -205,5 +206,23 @@ describe("archive and restore", () => {
   it("rejects archiving an unknown id", async () => {
     const result = await archiveCaptureItem(db, "cap_missing", { clock: LATE });
     expect(result.ok).toBe(false);
+  });
+
+  it("creates multiple capture items at once", async () => {
+    const drafts = [
+      { sourceText: "苹果", notes: "fruit", tags: ["food"] },
+      { sourceText: "香蕉", notes: "fruit", tags: ["food"] },
+      { sourceText: "橘子", notes: "fruit", tags: ["food"] },
+    ];
+    const result = await createCaptureItems(db, drafts, { clock: EARLY, idSource: ids });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value).toHaveLength(3);
+    expect(result.value.map((item) => item.sourceText)).toEqual(["苹果", "香蕉", "橘子"]);
+    expect(result.value.every((item) => item.status === "captured")).toBe(true);
+
+    const listed = await listCaptureItems(db);
+    expect(listed).toHaveLength(3);
   });
 });

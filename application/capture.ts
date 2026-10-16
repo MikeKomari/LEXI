@@ -82,6 +82,47 @@ export async function createCaptureItem(
   return parsed;
 }
 
+export async function createCaptureItems(
+  db: LexiDatabase,
+  drafts: readonly CaptureDraft[],
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<DomainResult<CaptureItem[]>> {
+  if (drafts.length === 0) {
+    return { ok: true, value: [] };
+  }
+
+  const at = nowIso(options.clock);
+  const items: CaptureItem[] = [];
+
+  for (const draft of drafts) {
+    const candidate = {
+      id: createId("captureItem", options.idSource),
+      sourceText: draft.sourceText.trim(),
+      language: "zh" as const,
+      notes: draft.notes?.trim() ?? "",
+      tags: normalizeTags(draft.tags),
+      status: "captured" as const,
+      batchId: null,
+      createdAt: at,
+      updatedAt: at,
+    };
+
+    const parsed = validate(captureItemSchema, candidate, "LEXI-JSON-001", "captureItems.new");
+    if (!parsed.ok) {
+      return parsed;
+    }
+    items.push(parsed.value);
+  }
+
+  await db.run(async (stores) => {
+    for (const item of items) {
+      await stores.captureItems.put(item);
+    }
+  });
+
+  return { ok: true, value: items };
+}
+
 export async function listCaptureItems(
   db: LexiDatabase,
   filter: CaptureFilter = {},
