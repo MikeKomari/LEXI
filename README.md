@@ -140,6 +140,8 @@ That clears it. It happens when `app/layout.tsx` changes its font configuration 
 
 Deploys to Vercel with no configuration. There is no server, no database, no environment variable and no secret to set, so importing the repository and letting Vercel run `npm install && npm run build` is the whole process.
 
+`output: "standalone"` is deliberately **not** applied to Vercel builds. Vercel does its own output tracing, and enabling standalone output alongside it makes Next 16 fail during the post-build packaging step on Vercel's side even when the build itself succeeds. `next.config.ts` therefore enables standalone only when `DOCKER_BUILD=1`, which the Dockerfile sets for the container build.
+
 ### Docker
 
 Build and run the containerized application using the multi-stage Dockerfile:

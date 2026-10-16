@@ -3,21 +3,16 @@ import { Card } from "@/components/ui/Card";
 import { ListCard } from "@/components/ui/ListCard";
 import { RankedRow } from "@/components/ui/RankedRow";
 import { CoverageCard } from "@/components/dashboard/CoverageCard";
+import { DashboardGreeting } from "@/components/dashboard/DashboardGreeting";
 import { ReviewActivityCard } from "@/components/dashboard/ReviewActivityCard";
 import { LISTS, REVIEW_DEBT } from "@/lib/placeholder-data";
-import { LANGUAGES, LOCAL_PROFILE, greetingFor } from "@/lib/profile";
-
-export const dynamic = "force-dynamic";
+import { LANGUAGES } from "@/lib/profile";
 
 export default function DashboardPage() {
-  const greeting = greetingFor(new Date());
-
   return (
     <AppShell>
       <div className="flex flex-col gap-[var(--space-1)]">
-        <h1 className="page-title">
-          {greeting}, {LOCAL_PROFILE.displayName}
-        </h1>
+        <DashboardGreeting />
         <p className="card-sub">Three languages, one lexicon. Review each on its own schedule.</p>
       </div>
 

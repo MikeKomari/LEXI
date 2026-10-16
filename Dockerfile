@@ -20,6 +20,8 @@ COPY . .
 # Learn more here: https://nextjs.org/telemetry
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+# Opt into standalone output for the container only; Vercel builds do not set it.
+ENV DOCKER_BUILD=1
 
 # Ensure public directory exists so COPY in runner does not fail if empty
 RUN mkdir -p public
