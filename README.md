@@ -183,3 +183,5 @@ Read [BACKLOG.md](BACKLOG.md) for the ordered work and its progress table, and [
 - CSV migration is deferred until the real 17-column file exists, because the header mapping must not be invented (D-006).
 - CJK webfonts are not loaded; the system fonts are used instead, which took the build from 15 MB to 1 MB (D-015).
 - The enrichment prompt is prose and only the response is JSON (D-016).
+
+Update, in order to run pipeline
