@@ -96,7 +96,8 @@ lexi/
 | zod | 4.6.6 | Domain validation with field-level paths. |
 | vitest | 5.0.4 | Domain, storage, use-case and component tests. |
 | fake-indexeddb | 6.2.5 | Isolated IndexedDB databases in tests. |
-| Urbanist | via `next/font` | Latin text only. |
+| Bricolage Grotesque | via `next/font` | Display text (titles, figures), Latin only. |
+| Hanken Grotesk | via `next/font` | Body text, Latin only. |
 | System CJK fonts | browser-provided | Chinese, Japanese and Korean. No CJK webfonts are loaded (TSD.md D-015). |
 | IndexedDB | browser-provided | Live data store, reached only through `application/repositories.ts`. |
 

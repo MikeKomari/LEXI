@@ -55,6 +55,7 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-019 — Add list and card browsing | Partial | `/vocabulary` is a compact table (zh/ja/ko forms, meaning, review status, due dot) with a detail side panel, filters by language, tag and text, and grouping by tag, review status or shared character (`groupVocabulary`); tested with 1000 words. Typed relationships browse and filter on `/relationships`. Missing: archive-state and due-status filters. |
 | LEXI-034 — Per-word link graph | Done | `components/vocabulary/ConceptGraph.tsx` in the word panel (TSD D-022); `tests/unit/components/vocabulary.test.tsx`. |
 | LEXI-035 — Welcome, local profile and guide | Done | `lib/profile.ts` (localStorage only, TSD D-024), `components/profile/ProfileDialog.tsx`, `/guide` (`components/guide/GuideScreen.tsx`); `tests/unit/domain/profile.test.ts`, `tests/unit/components/profile.test.tsx`, `tests/unit/components/guide.test.tsx`. |
+| LEXI-036 — LEXI's own visual identity | Done | TSD D-025, [DESIGN.md](DESIGN.md). Re-picked palette with a plum `--color-action`, Bricolage Grotesque display face, three-stroke logo, due count on the Review tab in place of the bell. Layout unchanged; 302 tests and the production build pass. |
 | LEXI-028 — Implement the design token layer | Done | `tokens.css`, `app/globals.css` |
 | LEXI-029 — Build the application shell | Done | `components/shell/` |
 | LEXI-030 — Build the design component set | Done | `components/ui/`, `components/dashboard/` |
