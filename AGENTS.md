@@ -29,7 +29,7 @@ LEXI is a local-first multilingual vocabulary workspace. It is designed for pers
 - Use a Chinese-first capture inbox. Enrichment is a batch workflow: export a prompt, run it in an external AI tool if desired, then paste and validate the returned JSON.
 - Support multiple examples for each language entry across Chinese, Japanese, and Korean.
 - Track mastery and spaced repetition independently for every language entry. A strong Chinese result must not mark the Japanese or Korean entry mastered.
-- Model word relationships as typed, first-class data. Start with list and card views; defer graph visualization until the underlying relationships are useful and stable.
+- Model word relationships as typed, first-class data. Lists and tables stay the primary way to browse. A per-word radial graph in the word detail panel is approved (TSD D-022); a whole-network graph is still deferred.
 - Treat the existing 17-column CSV as a migration source. Preserve unknown legacy values instead of silently discarding them.
 - Keep the architecture personal-first and public-ready: domain logic must not depend on a particular user interface, while privacy and sharing boundaries remain explicit.
 

@@ -8,6 +8,8 @@ import {
   type Example,
   type LanguageEntry,
   type Relationship,
+  type ReviewState,
+  type ReviewStatus,
 } from "@/domain/entities";
 import { fail, issue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
@@ -26,6 +28,13 @@ export type VocabularyFilter = {
 export type ConceptWithEntries = {
   concept: Concept;
   entries: LanguageEntry[];
+  /**
+   * Review status of the Chinese entry, or of the first entry when there is no
+   * Chinese one. "new" when it has never been rated.
+   */
+  status: ReviewStatus;
+  /** Whether that entry is due now. */
+  due: boolean;
 };
 
 export type RelationshipView = {
@@ -79,6 +88,8 @@ export function conceptMatches(
   return haystack.includes(query);
 }
 
+const LANGUAGE_RANK: Record<LanguageCode, number> = { zh: 0, ja: 1, ko: 2 };
+
 /*
  * A concept with no live entry is a placeholder: enrichment creates one when a
  * relationship points at a word you have not added yet, so that the link is
@@ -87,12 +98,17 @@ export function conceptMatches(
 export async function listVocabulary(
   db: LexiDatabase,
   filter: VocabularyFilter = {},
+  options: { clock?: Clock } = {},
 ): Promise<ConceptWithEntries[]> {
+  const at = nowIso(options.clock);
+
   return db.read(async (stores) => {
-    const [concepts, entries] = await Promise.all([
+    const [concepts, entries, states] = await Promise.all([
       stores.concepts.all({ includeArchived: filter.includeArchived }),
       stores.languageEntries.all(),
+      stores.reviewStates.all(),
     ]);
+    const stateByEntry = new Map<EntityId, ReviewState>(states.map((state) => [state.languageEntryId, state]));
 
     const byConcept = new Map<EntityId, LanguageEntry[]>();
     for (const entry of entries) {
@@ -105,7 +121,17 @@ export async function listVocabulary(
     }
 
     return concepts
-      .map((concept) => ({ concept, entries: byConcept.get(concept.id) ?? [] }))
+      .map((concept): ConceptWithEntries => {
+        const own = byConcept.get(concept.id) ?? [];
+        const primary = own.find((entry) => entry.language === "zh") ?? own[0];
+        const state = primary ? stateByEntry.get(primary.id) : undefined;
+        return {
+          concept,
+          entries: own,
+          status: state?.status ?? "new",
+          due: state ? state.dueAt <= at : true,
+        };
+      })
       .filter((row) => row.entries.length > 0 && conceptMatches(row.concept, row.entries, filter))
       .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
   });
@@ -148,7 +174,9 @@ export async function getConceptDetail(
 
     const conceptById = new Map(allConcepts.map((item) => [item.id, item] as const));
     const formsByConcept = new Map<EntityId, string[]>();
-    for (const entry of allEntries) {
+    // Chinese first, so a linked word is shown in its Chinese form wherever it has one.
+    const byLanguage = [...allEntries].sort((a, b) => LANGUAGE_RANK[a.language] - LANGUAGE_RANK[b.language]);
+    for (const entry of byLanguage) {
       const forms = formsByConcept.get(entry.conceptId) ?? [];
       if (!forms.includes(entry.writtenForm)) forms.push(entry.writtenForm);
       formsByConcept.set(entry.conceptId, forms);
@@ -365,4 +393,81 @@ export async function vocabularyCounts(db: LexiDatabase): Promise<VocabularyCoun
 
 export async function restoreExample(db: LexiDatabase, exampleId: EntityId): Promise<void> {
   await db.run((stores) => stores.examples.restore(exampleId));
+}
+
+export type VocabularyGrouping = "none" | "tag" | "status" | "character";
+
+export type VocabularyGroup = {
+  key: string;
+  title: string;
+  /** Shown next to the title, such as the shared character's words. */
+  hint?: string;
+  rows: ConceptWithEntries[];
+};
+
+const STATUS_GROUPS: readonly { key: string; title: string; statuses: readonly ReviewStatus[] }[] = [
+  { key: "new", title: "New", statuses: ["new"] },
+  { key: "learning", title: "Learning", statuses: ["learning", "relearning"] },
+  { key: "familiar", title: "Familiar", statuses: ["familiar"] },
+  { key: "review", title: "Review", statuses: ["review"] },
+  { key: "mastered", title: "Mastered", statuses: ["mastered"] },
+];
+
+/**
+ * Groups an already filtered, sorted list. A concept with several tags, or
+ * several shared characters, appears in each of its groups; group order is
+ * stable so the list does not jump while you work.
+ */
+export function groupVocabulary(
+  rows: readonly ConceptWithEntries[],
+  grouping: VocabularyGrouping,
+): VocabularyGroup[] {
+  if (grouping === "none") {
+    return [{ key: "all", title: "All words", rows: [...rows] }];
+  }
+
+  if (grouping === "status") {
+    return STATUS_GROUPS.map((group) => ({
+      key: group.key,
+      title: group.title,
+      rows: rows.filter((row) => group.statuses.includes(row.status)),
+    })).filter((group) => group.rows.length > 0);
+  }
+
+  if (grouping === "tag") {
+    const byTag = new Map<string, ConceptWithEntries[]>();
+    const untagged: ConceptWithEntries[] = [];
+    for (const row of rows) {
+      if (row.concept.tags.length === 0) untagged.push(row);
+      for (const tag of row.concept.tags) {
+        const list = byTag.get(tag) ?? [];
+        list.push(row);
+        byTag.set(tag, list);
+      }
+    }
+    const groups = [...byTag.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([tag, list]) => ({ key: `tag:${tag}`, title: tag, rows: list }));
+    if (untagged.length > 0) groups.push({ key: "tag:none", title: "No tag", rows: untagged });
+    return groups;
+  }
+
+  // Shared character: one group per Han character used by two or more of the listed words.
+  const index = buildCharacterIndex(rows.flatMap((row) => row.entries));
+  const rowById = new Map(rows.map((row) => [row.concept.id, row] as const));
+  const groups: VocabularyGroup[] = [];
+  const grouped = new Set<EntityId>();
+
+  for (const [char, owners] of index.byCharacter) {
+    if (owners.size < 2) continue;
+    const list = [...owners].map((id) => rowById.get(id)).filter((row): row is ConceptWithEntries => !!row);
+    list.sort((a, b) => a.concept.label.localeCompare(b.concept.label));
+    for (const row of list) grouped.add(row.concept.id);
+    groups.push({ key: `char:${char}`, title: char, rows: list });
+  }
+
+  groups.sort((a, b) => b.rows.length - a.rows.length || a.title.localeCompare(b.title));
+  const loners = rows.filter((row) => !grouped.has(row.concept.id));
+  if (loners.length > 0) groups.push({ key: "char:none", title: "No shared character", rows: loners });
+  return groups;
 }
