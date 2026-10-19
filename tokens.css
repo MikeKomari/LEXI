@@ -1,42 +1,44 @@
 :root {
-  --color-bg-gradient-start: #d7d3f9;
-  --color-bg-gradient-end: #f7d8e3;
-  --color-app-shell: #f5f3f8;
-  --color-surface: #faf8fa;
-  --color-surface-inset: #f3f1f6;
+  --color-bg-gradient-start: #dcd0f6;
+  --color-bg-gradient-end: #fad3dd;
+  /* A warm glow low on the left, so the backdrop is not a plain two-stop wash. */
+  --color-bg-glow: #fde0d0;
+  --color-app-shell: #f6f2f7;
+  --color-surface: #fbf8fa;
+  --color-surface-inset: #f4eff5;
   --color-surface-pill: #ffffff;
-  --color-surface-pill-muted: #e7e6e8;
+  --color-surface-pill-muted: #ebe5ec;
 
-  --color-ink: #000000;
+  --color-ink: #1e1424;
   /* The one strong fill: the active tab, primary buttons and the logo. */
   --color-action: #46285a;
   --color-on-action: #ffffff;
-  /* #a8a8a9 measured 2.3:1 on the card surface; this keeps the grey but passes WCAG AA (4.9:1). */
-  --color-ink-muted: #6f6e74;
-  --color-track: #dddcdc;
+  /* Plum-tinted grey: 6.2:1 on the inset surface, 4.8:1 at the pink end of the card gradient. */
+  --color-ink-muted: #605566;
+  --color-track: #e2dbe3;
 
-  --color-accent-lavender: #ced0fe;
-  --color-accent-lavender-strong: #c1c3ff;
-  --color-accent-lavender-soft: #f6f7ff;
-  --color-accent-pink: #ffc5d8;
-  --color-accent-pink-strong: #f8b8d0;
-  --color-accent-pink-soft: #fff6fa;
-  --color-slot: #ffd2e2;
-  --color-icon-tile-warm: #ffd1d5;
-  --color-success: #cecffe;
+  --color-accent-lavender: #d5cbfa;
+  --color-accent-lavender-strong: #c3b6f5;
+  --color-accent-lavender-soft: #f7f3ff;
+  --color-accent-pink: #fbc4d2;
+  --color-accent-pink-strong: #f3a9c0;
+  --color-accent-pink-soft: #fff4f7;
+  --color-slot: #fdd0dc;
+  --color-icon-tile-warm: #fdd2d6;
+  --color-success: #d5cbfa;
 
-  --color-card-warm-a-from: #fff3fd;
-  --color-card-warm-a-to: #ffcbde;
-  --color-card-cool-from: #e7e9fd;
-  --color-card-cool-to: #d9dbfc;
-  --color-card-warm-b-from: #ffe9eb;
-  --color-card-warm-b-to: #ffced0;
-  --color-card-violet-from: #bda0c8;
-  --color-card-violet-to: #d2b2d8;
-  --color-stat-bubble-from: #ffedf9;
-  --color-stat-bubble-to: #edbdce;
-  --color-lesson-panel-from: #e6e6f6;
-  --color-lesson-panel-to: #f8f0f9;
+  --color-card-warm-a-from: #fff2f8;
+  --color-card-warm-a-to: #fcc9d8;
+  --color-card-cool-from: #ece6fd;
+  --color-card-cool-to: #dcd2fb;
+  --color-card-warm-b-from: #fff0ea;
+  --color-card-warm-b-to: #fdd3c7;
+  --color-card-violet-from: #c3a5d6;
+  --color-card-violet-to: #dcbde3;
+  --color-stat-bubble-from: #fff0f6;
+  --color-stat-bubble-to: #f3c1d2;
+  --color-lesson-panel-from: #ece6f8;
+  --color-lesson-panel-to: #faf0f6;
 
   --font-display: var(--font-urbanist, "Urbanist"), system-ui, sans-serif;
   --font-body: var(--font-hanken, "Hanken Grotesk"), system-ui, sans-serif;
@@ -51,7 +53,7 @@
   --shadow-card: 0 8px 32px rgba(120, 100, 150, 0.12);
   --shadow-float: 0 12px 28px rgba(0, 0, 0, 0.18);
   --color-highlight-inset: rgba(255, 255, 255, 0.45);
-  --color-focus-ring: #5b5fd6;
+  --color-focus-ring: #7b3fa8;
   --color-danger: #b4234a;
   --blur-glass: blur(20px);
 
@@ -98,18 +100,19 @@
 }
 
 [data-theme="dark"] {
-  --color-bg-gradient-start: #1d1a2e;
-  --color-bg-gradient-end: #2a1f2e;
-  --color-app-shell: #23202f;
-  --color-surface: #2b2838;
-  --color-surface-inset: #332f42;
-  --color-surface-pill: #3a3649;
-  --color-surface-pill-muted: #2f2c3c;
+  --color-bg-gradient-start: #1c1529;
+  --color-bg-gradient-end: #2b1a2a;
+  --color-bg-glow: #3a2230;
+  --color-app-shell: #221b2c;
+  --color-surface: #2a2235;
+  --color-surface-inset: #322940;
+  --color-surface-pill: #3a3048;
+  --color-surface-pill-muted: #2e2639;
   --color-ink: #ffffff;
   --color-action: #e6d6f5;
   --color-on-action: #2a1636;
-  --color-ink-muted: #9a97a8;
-  --color-track: #3f3b4d;
+  --color-ink-muted: #a197ab;
+  --color-track: #41374d;
 
   --color-accent-lavender: #8184da;
   --color-accent-lavender-strong: #6468d8;
@@ -125,8 +128,8 @@
   --color-card-warm-a-to: #79344d;
   --color-card-cool-from: #2b2e50;
   --color-card-cool-to: #2f336f;
-  --color-card-warm-b-from: #502b2e;
-  --color-card-warm-b-to: #763235;
+  --color-card-warm-b-from: #4f3028;
+  --color-card-warm-b-to: #74402f;
   --color-card-violet-from: #674374;
   --color-card-violet-to: #874f92;
   --color-stat-bubble-from: #562e49;
@@ -137,6 +140,6 @@
   --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 12px 28px rgba(0, 0, 0, 0.55);
   --color-highlight-inset: rgba(255, 255, 255, 0.07);
-  --color-focus-ring: #b9bbff;
+  --color-focus-ring: #d9b8ff;
   --color-danger: #ff9db4;
 }
