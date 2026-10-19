@@ -7,6 +7,7 @@ import type {
   List,
   ListMembership,
   Relationship,
+  ReviewLogEntry,
   ReviewState,
 } from "@/domain/entities";
 import type { EntityId, IsoTimestamp } from "@/domain/ids";
@@ -50,6 +51,12 @@ export interface LegacyFieldSetRepository {
   putMany(fieldSets: readonly LegacyFieldSet[]): Promise<LegacyFieldSet[]>;
 }
 
+export interface ReviewLogRepository {
+  add(entry: ReviewLogEntry): Promise<ReviewLogEntry>;
+  /** Entries reviewed at or after `from`, oldest first. */
+  since(from: IsoTimestamp): Promise<ReviewLogEntry[]>;
+}
+
 export type LexiStores = {
   concepts: EntityRepository<Concept>;
   languageEntries: EntityRepository<LanguageEntry>;
@@ -60,6 +67,7 @@ export type LexiStores = {
   reviewStates: ReviewStateRepository;
   listMemberships: ListMembershipRepository;
   legacyFieldSets: LegacyFieldSetRepository;
+  reviewLog: ReviewLogRepository;
 };
 
 export interface LexiDatabase {

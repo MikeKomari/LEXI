@@ -9,6 +9,7 @@ export const ID_PREFIX = {
   relationship: "rel",
   captureItem: "cap",
   list: "lst",
+  reviewLog: "rvl",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIX;

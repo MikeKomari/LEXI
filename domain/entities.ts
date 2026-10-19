@@ -80,6 +80,21 @@ export const reviewStateSchema = z.object({
 });
 export type ReviewState = z.infer<typeof reviewStateSchema>;
 
+export const REVIEW_RATINGS = ["again", "hard", "good", "easy"] as const;
+
+/*
+ * One row per rating. Review state only holds the latest schedule, so without
+ * this log there is no history to chart or to count "reviews today" from.
+ */
+export const reviewLogEntrySchema = z.object({
+  id: requiredText,
+  languageEntryId: requiredText,
+  language: z.custom<LanguageCode>(isLanguageCode, { message: "Unsupported language code" }),
+  rating: z.enum(REVIEW_RATINGS),
+  reviewedAt: isoTimestamp,
+});
+export type ReviewLogEntry = z.infer<typeof reviewLogEntrySchema>;
+
 export const captureStatusSchema = z.enum([
   "captured",
   "selected",
