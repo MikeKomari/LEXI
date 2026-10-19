@@ -1,21 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "../ui/Card";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { ConceptCard } from "./ConceptCard";
 import { useLexiDatabase } from "../DatabaseProvider";
-import {
-  collectTags,
-  listVocabulary,
-  vocabularyCounts,
-  type ConceptWithEntries,
-  type VocabularyCounts,
-} from "@/application/vocabulary";
+import { useLiveQuery } from "../useLiveQuery";
+import { collectTags, listVocabulary, vocabularyCounts } from "@/application/vocabulary";
 import type { LanguageCode } from "@/domain/language";
+import { onFocusRequest } from "@/lib/focus-request";
 
 const LANGUAGE_FILTERS = ["All", "Chinese", "Japanese", "Korean"] as const;
 type LanguageFilter = (typeof LANGUAGE_FILTERS)[number];
+
+// Rendering every card at once got slow past a few hundred concepts.
+const PAGE_SIZE = 30;
 
 function filterToLanguage(value: LanguageFilter): LanguageCode | "all" {
   if (value === "Chinese") return "zh";
@@ -26,39 +25,46 @@ function filterToLanguage(value: LanguageFilter): LanguageCode | "all" {
 
 export function VocabularyScreen() {
   const { db, status, error } = useLexiDatabase();
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const [rows, setRows] = useState<readonly ConceptWithEntries[]>([]);
-  const [counts, setCounts] = useState<VocabularyCounts | null>(null);
-  const [tags, setTags] = useState<readonly string[]>([]);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [language, setLanguage] = useState<LanguageCode | "all">("all");
   const [tag, setTag] = useState<string>("all");
-  const [loading, setLoading] = useState(true);
+  const [visible, setVisible] = useState(PAGE_SIZE);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 140);
     return () => clearTimeout(timer);
   }, [query]);
 
-  const load = useCallback(async () => {
-    if (!db) return;
-    const [next, nextCounts, nextTags] = await Promise.all([
-      listVocabulary(db, { query: debounced, language, tag }),
-      vocabularyCounts(db),
-      collectTags(db),
-    ]);
-    setRows(next);
-    setCounts(nextCounts);
-    setTags(nextTags);
-    setLoading(false);
-  }, [db, debounced, language, tag]);
+  useEffect(() => setVisible(PAGE_SIZE), [debounced, language, tag]);
 
+  useEffect(() => onFocusRequest("search", () => searchRef.current?.focus()), []);
+
+  // "/" jumps to the search box, unless you are already typing somewhere.
   useEffect(() => {
-    void load();
-  }, [load]);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Counts and tags do not depend on the filters, so typing does not re-read them.
+  const { data: counts } = useLiveQuery((database) => vocabularyCounts(database), []);
+  const { data: tags = [] } = useLiveQuery((database) => collectTags(database), []);
+  const { data: rows = [], loading } = useLiveQuery(
+    (database) => listVocabulary(database, { query: debounced, language, tag }),
+    [debounced, language, tag],
+  );
 
   const activeFilter = LANGUAGE_FILTERS.find((option) => filterToLanguage(option) === language) ?? "All";
+  const shown = rows.slice(0, visible);
 
   return (
     <>
@@ -94,7 +100,8 @@ export function VocabularyScreen() {
             </div>
           </dl>
           <p className="card-sub">
-            {counts.examples} examples and {counts.relationships} typed relationships.
+            {counts.examples} {counts.examples === 1 ? "example" : "examples"} and {counts.relationships}{" "}
+            typed {counts.relationships === 1 ? "relationship" : "relationships"}.
           </p>
         </Card>
       )}
@@ -109,10 +116,17 @@ export function VocabularyScreen() {
             </label>
             <input
               id="vocabulary-search"
+              ref={searchRef}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search any language"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.preventDefault();
+                  setQuery("");
+                }
+              }}
+              placeholder="Search any language  /"
               className="w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)] md:w-[240px]"
             />
           </div>
@@ -147,7 +161,7 @@ export function VocabularyScreen() {
           )}
         </div>
 
-        {loading && status === "opening" ? (
+        {status === "error" ? null : loading ? (
           <p className="card-sub">Opening your local database</p>
         ) : rows.length === 0 ? (
           <p className="card-sub">
@@ -157,14 +171,18 @@ export function VocabularyScreen() {
           </p>
         ) : (
           <div className="flex flex-col gap-[var(--space-4)]">
-            {rows.map((row) => (
-              <ConceptCard
-                key={row.concept.id}
-                row={row}
-                db={db!}
-                onChanged={() => void load()}
-              />
-            ))}
+            {db &&
+              shown.map((row) => <ConceptCard key={row.concept.id} row={row} db={db} />)}
+            {rows.length > shown.length && (
+              <button
+                type="button"
+                onClick={() => setVisible((current) => current + PAGE_SIZE)}
+                className="pill h-9 self-center"
+              >
+                Show {Math.min(PAGE_SIZE, rows.length - shown.length)} more of{" "}
+                {rows.length - shown.length}
+              </button>
+            )}
           </div>
         )}
       </Card>
