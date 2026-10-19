@@ -1,20 +1,47 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Card } from "../ui/Card";
+import { AnimatePresence, motion } from "motion/react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
-import { ConceptCard } from "./ConceptCard";
+import { ConceptPanel } from "./ConceptPanel";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
-import { collectTags, listVocabulary, vocabularyCounts } from "@/application/vocabulary";
-import type { LanguageCode } from "@/domain/language";
+import {
+  collectTags,
+  groupVocabulary,
+  listVocabulary,
+  vocabularyCounts,
+  type ConceptWithEntries,
+  type VocabularyGrouping,
+} from "@/application/vocabulary";
+import type { ReviewStatus } from "@/domain/entities";
+import { LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import { onFocusRequest } from "@/lib/focus-request";
 
 const LANGUAGE_FILTERS = ["All", "Chinese", "Japanese", "Korean"] as const;
 type LanguageFilter = (typeof LANGUAGE_FILTERS)[number];
 
-// Rendering every card at once got slow past a few hundred concepts.
-const PAGE_SIZE = 30;
+const GROUPINGS: readonly { value: VocabularyGrouping; label: string }[] = [
+  { value: "none", label: "No grouping" },
+  { value: "tag", label: "Group by tag" },
+  { value: "status", label: "Group by review status" },
+  { value: "character", label: "Group by shared character" },
+];
+
+const STATUS_LABEL: Record<ReviewStatus, string> = {
+  new: "New",
+  learning: "Learning",
+  relearning: "Relearning",
+  familiar: "Familiar",
+  review: "Review",
+  mastered: "Mastered",
+};
+
+// Phones keep Chinese, meaning and status; the Japanese and Korean columns join from md.
+const COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_76px] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.6fr)_88px] items-center gap-[var(--space-3)]";
 
 function filterToLanguage(value: LanguageFilter): LanguageCode | "all" {
   if (value === "Chinese") return "zh";
@@ -23,39 +50,121 @@ function filterToLanguage(value: LanguageFilter): LanguageCode | "all" {
   return "all";
 }
 
+const WIDE = "(min-width: 1024px)";
+
+/** True when the detail panel can sit beside the table instead of over it. */
+function useWideLayout(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", notify);
+      return () => query.removeEventListener("change", notify);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  );
+}
+
+function FormCell({ row, language }: { row: ConceptWithEntries; language: LanguageCode }) {
+  const entry = row.entries.find((item) => item.language === language);
+  const visibility = language === "zh" ? "flex" : "hidden md:flex";
+  if (!entry) return <span className={`${visibility} text-[var(--color-ink-muted)]`}>–</span>;
+  return (
+    <span className={`${visibility} min-w-0 flex-col`}>
+      <span lang={LANGUAGE_TAG[language]} className={`cjk-${language} truncate text-[length:var(--text-course-title)] font-[number:var(--weight-medium)] leading-tight`}>
+        {entry.writtenForm}
+      </span>
+      <span className="truncate text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{entry.reading}</span>
+    </span>
+  );
+}
+
+type VocabRowProps = {
+  row: ConceptWithEntries;
+  active: boolean;
+  onSelect: (id: string) => void;
+};
+
+// Memoised so selecting a word re-renders two rows, not the whole list.
+const VocabRow = memo(function VocabRow({ row, active, onSelect }: VocabRowProps) {
+  return (
+    <li className="vocab-row">
+      <button
+        type="button"
+        data-row={row.concept.id}
+        onClick={() => onSelect(row.concept.id)}
+        aria-current={active ? "true" : undefined}
+        className={`${COLUMNS} w-full rounded-[var(--radius-inner)] px-[var(--space-3)] py-[var(--space-2)] text-left transition-colors duration-[var(--motion-fast)] ${
+          active ? "bg-[var(--color-accent-lavender-soft)]" : "hover:bg-[var(--color-surface-inset)]"
+        }`}
+      >
+        <FormCell row={row} language="zh" />
+        <FormCell row={row} language="ja" />
+        <FormCell row={row} language="ko" />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-[length:var(--text-label)]">{row.concept.label}</span>
+          {row.concept.tags.length > 0 && (
+            <span className="truncate text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+              {row.concept.tags.join(" · ")}
+            </span>
+          )}
+        </span>
+        <span className="flex items-center gap-[var(--space-1)] text-[length:var(--text-caption)]">
+          {row.due && (
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-pill)] bg-[var(--color-accent-pink-strong)]"
+              title="Due for review"
+              aria-label="due"
+            />
+          )}
+          {STATUS_LABEL[row.status]}
+        </span>
+      </button>
+    </li>
+  );
+});
+
+// Rows painted straight away; the rest follow in an interruptible render.
+const FIRST_PAINT_ROWS = 80;
+
 export function VocabularyScreen() {
   const { db, status, error } = useLexiDatabase();
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const wide = useWideLayout();
 
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [language, setLanguage] = useState<LanguageCode | "all">("all");
   const [tag, setTag] = useState<string>("all");
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [grouping, setGrouping] = useState<VocabularyGrouping>("none");
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 140);
     return () => clearTimeout(timer);
   }, [query]);
 
-  useEffect(() => setVisible(PAGE_SIZE), [debounced, language, tag]);
-
   useEffect(() => onFocusRequest("search", () => searchRef.current?.focus()), []);
 
-  // "/" jumps to the search box, unless you are already typing somewhere.
+  // "/" jumps to search; Escape closes the panel.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      event.preventDefault();
-      searchRef.current?.focus();
+      const typing = target?.closest("input, textarea, select, [contenteditable='true']");
+      if (event.key === "/" && !typing) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === "Escape" && !typing && selectedId) {
+        closePanel();
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  });
 
-  // Counts and tags do not depend on the filters, so typing does not re-read them.
   const { data: counts } = useLiveQuery((database) => vocabularyCounts(database), []);
   const { data: tags = [] } = useLiveQuery((database) => collectTags(database), []);
   const { data: rows = [], loading } = useLiveQuery(
@@ -63,15 +172,80 @@ export function VocabularyScreen() {
     [debounced, language, tag],
   );
 
+  const groups = useMemo(() => groupVocabulary(rows, grouping), [rows, grouping]);
+
+  /*
+   * A thousand rows take a few hundred milliseconds to create. The first screen
+   * renders at once and the rest is a transition, which React can interrupt, so
+   * typing and clicking stay responsive while the long list fills in.
+   */
+  const [rowBudget, setRowBudget] = useState(FIRST_PAINT_ROWS);
+  useEffect(() => {
+    setRowBudget(FIRST_PAINT_ROWS);
+    const timer = setTimeout(() => startTransition(() => setRowBudget(Number.POSITIVE_INFINITY)), 0);
+    return () => clearTimeout(timer);
+  }, [groups]);
   const activeFilter = LANGUAGE_FILTERS.find((option) => filterToLanguage(option) === language) ?? "All";
-  const shown = rows.slice(0, visible);
+
+  const select = useCallback((id: string) => setSelectedId(id), []);
+
+  function closePanel() {
+    const id = selectedId;
+    setSelectedId(null);
+    // Put focus back on the row the panel was opened from.
+    if (id) {
+      window.requestAnimationFrame(() =>
+        listRef.current?.querySelector<HTMLButtonElement>(`[data-row="${CSS.escape(id)}"]`)?.focus(),
+      );
+    }
+  }
+
+  function toggleGroup(key: string) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  // Up and Down move through the rows and open each one, like a mail list.
+  function onListKeyDown(event: React.KeyboardEvent) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const buttons = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-row]") ?? [])];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = buttons[index + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+    if (selectedId) select(next.dataset.row!);
+  }
+
+  const panel =
+    db && selectedId ? (
+      <ConceptPanel
+        key="panel"
+        conceptId={selectedId}
+        db={db}
+        onClose={closePanel}
+        onSelect={select}
+        // Docked beside the list, focus stays in the list so the arrow keys keep working.
+        focusOnChange={!wide}
+      />
+    ) : null;
 
   return (
     <>
-      <h1 className="page-title">Vocabulary</h1>
-      <p className="card-sub">
-        Every concept with its Chinese, Japanese and Korean entries.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-[var(--space-3)]">
+        <div>
+          <h1 className="page-title">Vocabulary</h1>
+          <p className="card-sub">
+            {counts
+              ? `${counts.concepts} concepts · ${counts.byLanguage.zh} Chinese, ${counts.byLanguage.ja} Japanese, ${counts.byLanguage.ko} Korean entries · ${counts.relationships} links`
+              : "Every concept with its Chinese, Japanese and Korean entries."}
+          </p>
+        </div>
+      </div>
 
       {error && (
         <p className="rounded-[var(--radius-inner)] bg-[var(--color-icon-tile-warm)] p-[var(--space-3)] text-[length:var(--text-label)]">
@@ -79,38 +253,9 @@ export function VocabularyScreen() {
         </p>
       )}
 
-      {counts && (
-        <Card title="Your lexicon" subtitle="Counts across everything stored locally">
-          <dl className="grid grid-cols-2 gap-[var(--space-4)] md:grid-cols-4">
-            <div>
-              <dt className="card-sub">Concepts</dt>
-              <dd className="stat-value">{counts.concepts}</dd>
-            </div>
-            <div>
-              <dt className="card-sub">Chinese entries</dt>
-              <dd className="stat-value">{counts.byLanguage.zh}</dd>
-            </div>
-            <div>
-              <dt className="card-sub">Japanese entries</dt>
-              <dd className="stat-value">{counts.byLanguage.ja}</dd>
-            </div>
-            <div>
-              <dt className="card-sub">Korean entries</dt>
-              <dd className="stat-value">{counts.byLanguage.ko}</dd>
-            </div>
-          </dl>
-          <p className="card-sub">
-            {counts.examples} {counts.examples === 1 ? "example" : "examples"} and {counts.relationships}{" "}
-            typed {counts.relationships === 1 ? "relationship" : "relationships"}.
-          </p>
-        </Card>
-      )}
-
-      <Card
-        title={rows.length === 1 ? "1 concept" : `${rows.length} concepts`}
-        subtitle="Filter by language, tag or text"
-        control={
-          <div className="flex flex-col gap-[var(--space-1)]">
+      <div className="flex min-h-[480px] flex-1 gap-[var(--gutter)] md:min-h-0">
+        <section className="card flex min-w-0 flex-1 flex-col gap-[var(--space-3)] !p-0" aria-label="Word list">
+          <div className="flex flex-wrap items-center gap-[var(--space-2)] px-[var(--card-padding)] pt-[var(--card-padding)]">
             <label className="sr-only" htmlFor="vocabulary-search">
               Search vocabulary
             </label>
@@ -124,68 +269,164 @@ export function VocabularyScreen() {
                 if (event.key === "Escape" && query) {
                   event.preventDefault();
                   setQuery("");
+                } else if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  listRef.current?.querySelector<HTMLButtonElement>("[data-row]")?.focus();
                 }
               }}
               placeholder="Search any language  /"
-              className="w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)] md:w-[240px]"
+              className="min-w-[180px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
             />
+            <SegmentedPills
+              options={LANGUAGE_FILTERS}
+              value={activeFilter}
+              label="Filter by language"
+              onChange={(value) => setLanguage(filterToLanguage(value))}
+            />
+            {tags.length > 0 && (
+              <>
+                <label className="sr-only" htmlFor="vocabulary-tag">
+                  Filter by tag
+                </label>
+                <select
+                  id="vocabulary-tag"
+                  value={tag}
+                  onChange={(event) => setTag(event.target.value)}
+                  className="rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
+                >
+                  <option value="all">Every tag</option>
+                  {tags.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            <label className="sr-only" htmlFor="vocabulary-grouping">
+              Group words
+            </label>
+            <select
+              id="vocabulary-grouping"
+              value={grouping}
+              onChange={(event) => {
+                setGrouping(event.target.value as VocabularyGrouping);
+                setCollapsed(new Set());
+              }}
+              className="rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
+            >
+              {GROUPINGS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-[var(--space-3)]">
-          <SegmentedPills
-            options={LANGUAGE_FILTERS}
-            value={activeFilter}
-            label="Filter by language"
-            onChange={(value) => setLanguage(filterToLanguage(value))}
-          />
-          {tags.length > 0 && (
-            <div className="flex flex-col gap-[var(--space-1)]">
-              <label className="sr-only" htmlFor="vocabulary-tag">
-                Filter by tag
-              </label>
-              <select
-                id="vocabulary-tag"
-                value={tag}
-                onChange={(event) => setTag(event.target.value)}
-                className="rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
-              >
-                <option value="all">Every tag</option>
-                {tags.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
 
-        {status === "error" ? null : loading ? (
-          <p className="card-sub">Opening your local database</p>
-        ) : rows.length === 0 ? (
-          <p className="card-sub">
-            {counts && counts.concepts > 0
-              ? "No concepts match these filters. Try clearing the search or switching language."
-              : "Nothing here yet. Capture words in the inbox, enrich them, then come back."}
-          </p>
-        ) : (
-          <div className="flex flex-col gap-[var(--space-4)]">
-            {db &&
-              shown.map((row) => <ConceptCard key={row.concept.id} row={row} db={db} />)}
-            {rows.length > shown.length && (
-              <button
-                type="button"
-                onClick={() => setVisible((current) => current + PAGE_SIZE)}
-                className="pill h-9 self-center"
-              >
-                Show {Math.min(PAGE_SIZE, rows.length - shown.length)} more of{" "}
-                {rows.length - shown.length}
-              </button>
+          <div
+            aria-hidden="true"
+            className={`${COLUMNS} border-b border-[color:color-mix(in_srgb,var(--color-ink)_8%,transparent)] px-[calc(var(--card-padding)+var(--space-3))] pb-[var(--space-2)] text-[length:var(--text-caption)] text-[var(--color-ink-muted)]`}
+          >
+            <span>中文</span>
+            <span className="hidden md:inline">日本語</span>
+            <span className="hidden md:inline">한국어</span>
+            <span>Meaning</span>
+            <span>Status</span>
+          </div>
+
+          <div ref={listRef} onKeyDown={onListKeyDown} className="scroll-area min-h-0 flex-1 px-[var(--space-3)] pb-[var(--space-3)]">
+            {status === "error" ? null : loading ? (
+              <p className="card-sub p-[var(--space-3)]">Opening your local database</p>
+            ) : rows.length === 0 ? (
+              <p className="card-sub p-[var(--space-3)]">
+                {counts && counts.concepts > 0
+                  ? "No words match these filters. Try clearing the search or switching language."
+                  : "Nothing here yet. Capture words in the inbox, enrich them, then come back."}
+              </p>
+            ) : (
+              (() => {
+                let rendered = 0;
+                return groups.map((group) => {
+                  const isCollapsed = collapsed.has(group.key);
+                  const remaining = rowBudget - rendered;
+                  const take = Math.max(0, Math.min(group.rows.length, remaining));
+                  if (!isCollapsed) rendered += take;
+                  return (
+                    <section key={group.key} aria-label={group.title}>
+                      {grouping !== "none" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(group.key)}
+                          aria-expanded={!isCollapsed}
+                          aria-label={`${group.title}, ${group.rows.length} ${group.rows.length === 1 ? "word" : "words"}`}
+                          className="sticky top-0 z-10 flex w-full items-center gap-[var(--space-2)] bg-[color:color-mix(in_srgb,var(--color-surface)_94%,transparent)] px-[var(--space-3)] py-[var(--space-2)] text-left backdrop-blur-sm"
+                        >
+                          <Icon name={isCollapsed ? "chevron-right" : "chevron-down"} size={16} />
+                          <span
+                            lang={grouping === "character" ? "zh-Hans" : undefined}
+                            className={`${grouping === "character" ? "cjk text-[length:var(--text-course-title)]" : "text-[length:var(--text-label)]"} font-[number:var(--weight-medium)]`}
+                          >
+                            {group.title}
+                          </span>
+                          <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{group.rows.length}</span>
+                        </button>
+                      )}
+                      {!isCollapsed && remaining > 0 && (
+                        <ul>
+                          {group.rows.slice(0, take).map((row) => (
+                            <VocabRow key={row.concept.id} row={row} active={row.concept.id === selectedId} onSelect={select} />
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                });
+              })()
             )}
           </div>
+        </section>
+
+        {wide ? (
+          panel && (
+            <aside
+              aria-label="Word details"
+              className="card scroll-area w-[400px] shrink-0 !p-0 xl:w-[440px]"
+            >
+              {panel}
+            </aside>
+          )
+        ) : (
+          typeof document !== "undefined" &&
+          createPortal(
+            <AnimatePresence>
+              {panel && (
+                <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Word details">
+                  <motion.button
+                    type="button"
+                    aria-label="Close details"
+                    tabIndex={-1}
+                    onClick={closePanel}
+                    className="absolute inset-0 cursor-default bg-[color:color-mix(in_srgb,var(--color-ink)_25%,transparent)]"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                  />
+                  <motion.div
+                    className="app-window surface-glass scroll-area relative h-full w-full max-w-[440px] !rounded-r-none !m-0"
+                    initial={{ x: 40, opacity: 0 }}
+                    animate={{ x: 0, opacity: 1 }}
+                    exit={{ x: 40, opacity: 0 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    {panel}
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>,
+            document.body,
+          )
         )}
-      </Card>
+      </div>
     </>
   );
 }

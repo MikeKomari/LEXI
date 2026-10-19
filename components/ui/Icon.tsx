@@ -23,6 +23,7 @@ import {
   Search,
   SquarePen,
   Sun,
+  X,
   type LucideIcon,
 } from "lucide-react";
 
@@ -51,6 +52,7 @@ const GLYPHS = {
   "arrow-right": ArrowRight,
   "arrow-up-right": ArrowUpRight,
   logo: InfinityGlyph,
+  close: X,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof GLYPHS;

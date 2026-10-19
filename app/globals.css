@@ -112,6 +112,7 @@
   }
 
   .card-title {
+    font-family: var(--font-display);
     font-size: var(--text-card-title);
     font-weight: var(--weight-medium);
     line-height: var(--leading-snug);
@@ -215,6 +216,7 @@
   }
 
   .stat-value {
+    font-family: var(--font-display);
     font-size: var(--text-stat);
     font-weight: var(--weight-light);
     line-height: var(--leading-tight);
@@ -244,6 +246,48 @@
     height: 100%;
     border-radius: var(--radius-pill);
     background-color: var(--color-ink);
+  }
+
+  /*
+   * A region that scrolls on its own inside the fixed window. The 2 px inset
+   * keeps focus rings on the edge rows from being clipped by the overflow.
+   */
+  .scroll-area {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-ink) 22%, transparent) transparent;
+    padding: 2px;
+    margin: -2px;
+  }
+
+  @media (max-width: 767px) {
+    .scroll-area {
+      overflow-y: visible;
+    }
+  }
+
+  /*
+   * The browser skips layout and paint for rows outside the scrolled view, so a
+   * list of a thousand words stays smooth without a virtualisation library.
+   */
+  .vocab-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 52px;
+  }
+
+  /* content-visibility clips paint to the row, so the focus ring sits inside it. */
+  .vocab-row :focus-visible {
+    outline-offset: -2px;
+  }
+
+  .graph-node:focus-visible {
+    outline: none;
+  }
+
+  .graph-node:focus-visible circle {
+    stroke: var(--color-focus-ring);
+    stroke-width: 3;
   }
 
   .rail {
