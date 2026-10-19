@@ -468,32 +468,52 @@ export async function autoDetectRelationships(
     const toCreate: Relationship[] = [];
     const knownConceptIds = new Set(concepts.map((c) => c.id));
 
-    for (let i = 0; i < concepts.length; i++) {
-      for (let j = 0; j < concepts.length; j++) {
-        if (i === j) continue;
-        const source = concepts[i];
-        const target = concepts[j];
-        if (!source || !target) continue;
+    /*
+     * Both rules need the two written forms to share at least one character, so
+     * only pairs that do are compared. Comparing every concept with every other
+     * one is quadratic and froze the page on a vocabulary of a few hundred words.
+     */
+    const ownersByChar = new Map<string, Set<EntityId>>();
+    for (const [conceptId, list] of byConcept) {
+      for (const entry of list) {
+        for (const char of entry.writtenForm.trim()) {
+          if (/\s/.test(char)) continue;
+          const owners = ownersByChar.get(char) ?? new Set<EntityId>();
+          owners.add(conceptId);
+          ownersByChar.set(char, owners);
+        }
+      }
+    }
 
-        const sourceEntries = byConcept.get(source.id) ?? [];
+    for (const source of concepts) {
+      const sourceEntries = byConcept.get(source.id) ?? [];
+      const candidates = new Set<EntityId>();
+      for (const entry of sourceEntries) {
+        for (const char of entry.writtenForm.trim()) {
+          for (const owner of ownersByChar.get(char) ?? []) {
+            if (owner !== source.id) candidates.add(owner);
+          }
+        }
+      }
+
+      for (const target of concepts) {
+        if (!candidates.has(target.id)) continue;
         const targetEntries = byConcept.get(target.id) ?? [];
 
         for (const sEntry of sourceEntries) {
           const sText = sEntry.writtenForm.trim();
-          if (!sText || sText.length === 0) continue;
+          if (!sText) continue;
 
           for (const tEntry of targetEntries) {
             const tText = tEntry.writtenForm.trim();
-            if (!tText || tText.length === 0) continue;
-            if (sText === tText) continue;
+            if (!tText || sText === tText) continue;
 
-            // 1. Compound detection: sText is a component of tText
+            // 1. Compound: the source's word is part of the target's word.
             if (tText.length > sText.length && tText.includes(sText)) {
               const pairKey = `${source.id}:${target.id}:compound`;
               if (!existingPairs.has(pairKey)) {
-                const relId = createId("relationship", options.idSource);
                 const rel: Relationship = {
-                  id: relId,
+                  id: createId("relationship", options.idSource),
                   sourceConceptId: source.id,
                   targetConceptId: target.id,
                   type: "compound",
@@ -509,22 +529,21 @@ export async function autoDetectRelationships(
               }
             }
 
-            // 2. Word family detection: both share a common root or Hanzi/Kanji character
+            // 2. Word family: two multi-character words that share a character.
             if (
               sText.length >= 2 &&
               tText.length >= 2 &&
               !tText.includes(sText) &&
               !sText.includes(tText)
             ) {
-              const sChars = new Set(sText.split(""));
-              const shared = [...tText].filter((char) => sChars.has(char));
+              const sChars = new Set(sText);
+              const shared = [...new Set(tText)].filter((char) => sChars.has(char));
               if (shared.length > 0) {
                 const pairKey1 = `${source.id}:${target.id}:word_family`;
                 const pairKey2 = `${target.id}:${source.id}:word_family`;
                 if (!existingPairs.has(pairKey1) && !existingPairs.has(pairKey2)) {
-                  const relId = createId("relationship", options.idSource);
                   const rel: Relationship = {
-                    id: relId,
+                    id: createId("relationship", options.idSource),
                     sourceConceptId: source.id,
                     targetConceptId: target.id,
                     type: "word_family",
