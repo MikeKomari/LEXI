@@ -40,7 +40,7 @@
   --color-lesson-panel-from: #ece6f8;
   --color-lesson-panel-to: #faf0f6;
 
-  --font-display: var(--font-urbanist, "Urbanist"), system-ui, sans-serif;
+  --font-display: var(--font-bricolage, "Bricolage Grotesque"), system-ui, sans-serif;
   --font-body: var(--font-hanken, "Hanken Grotesk"), system-ui, sans-serif;
   --font-cjk-zh: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans SC", system-ui, sans-serif;
   --font-cjk-ja: "Hiragino Sans", "Yu Gothic", Meiryo, "Noto Sans JP", system-ui, sans-serif;
