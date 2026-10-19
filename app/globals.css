@@ -248,6 +248,25 @@
     background-color: var(--color-ink);
   }
 
+  /*
+   * A region that scrolls on its own inside the fixed window. The 2 px inset
+   * keeps focus rings on the edge rows from being clipped by the overflow.
+   */
+  .scroll-area {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-ink) 22%, transparent) transparent;
+    padding: 2px;
+    margin: -2px;
+  }
+
+  @media (max-width: 767px) {
+    .scroll-area {
+      overflow-y: visible;
+    }
+  }
+
   .rail {
     border-radius: var(--radius-pill);
     padding: var(--space-2);

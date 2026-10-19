@@ -28,7 +28,7 @@ export function IconRail({ onCapture }: IconRailProps) {
   const groupId = useId();
 
   return (
-    <div className="rail surface-glass flex w-[var(--rail-width)] shrink-0 flex-col items-center gap-[var(--space-2)] py-[var(--space-3)]">
+    <div className="rail surface-glass flex w-[var(--rail-width)] shrink-0 flex-col items-center gap-[var(--space-2)] overflow-y-auto py-[var(--space-3)] [scrollbar-width:none]">
       {RAIL_ITEMS.map((item) => {
         const isActive = pathname === item.href;
         return (
