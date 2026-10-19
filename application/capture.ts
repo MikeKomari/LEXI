@@ -4,6 +4,7 @@ import {
   validate,
   type CaptureItem,
   type CaptureStatus,
+  type LanguageEntry,
 } from "@/domain/entities";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { DomainResult } from "@/domain/errors";
@@ -121,6 +122,79 @@ export async function createCaptureItems(
   });
 
   return { ok: true, value: items };
+}
+
+/**
+ * Why a word was left out of a capture: it is already waiting in the inbox,
+ * was already added to the vocabulary by enrichment, sits in the archive, is
+ * already a Chinese entry, or appears twice in the same paste.
+ */
+export type CaptureSkipReason = "inbox" | "added" | "archived" | "vocabulary" | "repeated";
+
+export type SkippedCapture = { sourceText: string; reason: CaptureSkipReason };
+
+/**
+ * Splits drafts into the words that are new and the ones that would make a
+ * double. Text is compared after trimming, which is how captures are stored.
+ * Only live Chinese entries count, so an archived entry does not block a word.
+ */
+export function splitDuplicateCaptures(
+  drafts: readonly CaptureDraft[],
+  captures: readonly CaptureItem[],
+  entries: readonly LanguageEntry[],
+): { fresh: CaptureDraft[]; skipped: SkippedCapture[] } {
+  const byText = new Map<string, CaptureItem>();
+  for (const item of captures) {
+    // A live capture says more than an archived one with the same text.
+    const current = byText.get(item.sourceText);
+    if (!current || current.archivedAt !== undefined) byText.set(item.sourceText, item);
+  }
+  const vocabulary = new Set(
+    entries
+      .filter((entry) => entry.language === "zh" && entry.archivedAt === undefined)
+      .map((entry) => entry.writtenForm.trim()),
+  );
+
+  const fresh: CaptureDraft[] = [];
+  const skipped: SkippedCapture[] = [];
+  const seen = new Set<string>();
+
+  for (const draft of drafts) {
+    const text = draft.sourceText.trim();
+    const existing = byText.get(text);
+    let reason: CaptureSkipReason | null = null;
+
+    if (seen.has(text)) reason = "repeated";
+    else if (existing && existing.archivedAt !== undefined) reason = "archived";
+    else if (existing?.status === "converted") reason = "added";
+    else if (existing) reason = "inbox";
+    else if (vocabulary.has(text)) reason = "vocabulary";
+
+    if (text) seen.add(text);
+    if (reason) skipped.push({ sourceText: text, reason });
+    else fresh.push(draft);
+  }
+
+  return { fresh, skipped };
+}
+
+/**
+ * Saves only the drafts that are not already in the inbox, the archive or the
+ * vocabulary, and reports the rest so the screen can say what was skipped.
+ */
+export async function createNewCaptureItems(
+  db: LexiDatabase,
+  drafts: readonly CaptureDraft[],
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<DomainResult<{ created: CaptureItem[]; skipped: SkippedCapture[] }>> {
+  const [captures, entries] = await db.read((stores) =>
+    Promise.all([stores.captureItems.all({ includeArchived: true }), stores.languageEntries.all()]),
+  );
+  const { fresh, skipped } = splitDuplicateCaptures(drafts, captures, entries);
+
+  const result = await createCaptureItems(db, fresh, options);
+  if (!result.ok) return result;
+  return { ok: true, value: { created: result.value, skipped } };
 }
 
 export async function listCaptureItems(

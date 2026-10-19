@@ -10,7 +10,7 @@ const STATUS_LABEL: Record<CaptureStatus, string> = {
   captured: "Captured",
   selected: "Selected",
   enriched: "Enriched",
-  converted: "Converted",
+  converted: "Added to vocabulary",
   needs_review: "Needs review",
   archived: "Archived",
 };
@@ -37,6 +37,8 @@ export const CaptureRow = memo(function CaptureRow({
   onRestore,
 }: CaptureRowProps) {
   const isArchived = item.archivedAt !== undefined;
+  // Enrichment skips words it already added, so they cannot join a batch.
+  const isAdded = item.status === "converted";
 
   return (
     <motion.div
@@ -53,8 +55,10 @@ export const CaptureRow = memo(function CaptureRow({
       <input
         type="checkbox"
         checked={selected}
+        disabled={isAdded}
         onChange={() => onToggle(item.id)}
         aria-label={`Select ${item.sourceText}`}
+        title={isAdded ? "Already added to your vocabulary" : undefined}
         className="h-4 w-4 shrink-0 accent-[var(--color-ink)]"
       />
 

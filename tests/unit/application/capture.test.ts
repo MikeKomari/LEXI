@@ -5,11 +5,14 @@ import {
   countCaptureItems,
   createCaptureItem,
   createCaptureItems,
+  createNewCaptureItems,
   listCaptureItems,
   normalizeTags,
   restoreCaptureItem,
+  splitDuplicateCaptures,
   updateCaptureItem,
 } from "@/application/capture";
+import type { CaptureItem, LanguageEntry } from "@/domain/entities";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
 let name: string;
@@ -224,5 +227,125 @@ describe("archive and restore", () => {
 
     const listed = await listCaptureItems(db);
     expect(listed).toHaveLength(3);
+  });
+});
+
+const AT = "2026-10-11T09:00:00.000Z";
+
+function captureOf(sourceText: string, extra: Partial<CaptureItem> = {}): CaptureItem {
+  return {
+    id: `cap-${sourceText}`,
+    sourceText,
+    language: "zh",
+    notes: "",
+    tags: [],
+    status: "captured",
+    batchId: null,
+    createdAt: AT,
+    updatedAt: AT,
+    ...extra,
+  };
+}
+
+function entryOf(writtenForm: string, extra: Partial<LanguageEntry> = {}): LanguageEntry {
+  return {
+    id: `ent-${writtenForm}`,
+    conceptId: `con-${writtenForm}`,
+    language: "zh",
+    writtenForm,
+    reading: "",
+    meaning: "",
+    notes: "",
+    createdAt: AT,
+    updatedAt: AT,
+    ...extra,
+  };
+}
+
+describe("splitDuplicateCaptures", () => {
+  const drafts = (...texts: string[]) => texts.map((sourceText) => ({ sourceText }));
+
+  it("keeps words that are new everywhere", () => {
+    const { fresh, skipped } = splitDuplicateCaptures(drafts("空调", "冰箱"), [], []);
+    expect(fresh.map((draft) => draft.sourceText)).toEqual(["空调", "冰箱"]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("names why each double was skipped", () => {
+    const captures = [
+      captureOf("空调"),
+      captureOf("冰箱", { status: "converted" }),
+      captureOf("洗衣机", { status: "archived", archivedAt: AT }),
+    ];
+    const entries = [entryOf("电视")];
+
+    const { fresh, skipped } = splitDuplicateCaptures(
+      drafts("空调", "冰箱", "洗衣机", "电视", "沙发", "沙发"),
+      captures,
+      entries,
+    );
+
+    expect(fresh.map((draft) => draft.sourceText)).toEqual(["沙发"]);
+    expect(skipped).toEqual([
+      { sourceText: "空调", reason: "inbox" },
+      { sourceText: "冰箱", reason: "added" },
+      { sourceText: "洗衣机", reason: "archived" },
+      { sourceText: "电视", reason: "vocabulary" },
+      { sourceText: "沙发", reason: "repeated" },
+    ]);
+  });
+
+  it("compares trimmed text", () => {
+    const { fresh, skipped } = splitDuplicateCaptures(drafts("  空调 "), [captureOf("空调")], []);
+    expect(fresh).toEqual([]);
+    expect(skipped).toEqual([{ sourceText: "空调", reason: "inbox" }]);
+  });
+
+  it("prefers a live capture over an archived one with the same text", () => {
+    const captures = [
+      captureOf("空调", { id: "old", status: "archived", archivedAt: AT }),
+      captureOf("空调", { id: "new" }),
+    ];
+    expect(splitDuplicateCaptures(drafts("空调"), captures, []).skipped).toEqual([
+      { sourceText: "空调", reason: "inbox" },
+    ]);
+  });
+
+  it("ignores archived entries and other languages", () => {
+    const entries = [entryOf("学习", { archivedAt: AT }), entryOf("学習", { language: "ja" })];
+    const { fresh } = splitDuplicateCaptures(drafts("学习", "学習"), [], entries);
+    expect(fresh).toHaveLength(2);
+  });
+});
+
+describe("createNewCaptureItems", () => {
+  it("saves only new words and reports the doubles", async () => {
+    await add("空调");
+    await db.run((stores) => stores.languageEntries.put(entryOf("电视")));
+
+    const result = await createNewCaptureItems(
+      db,
+      [{ sourceText: "空调" }, { sourceText: "电视" }, { sourceText: "冰箱" }],
+      { clock: LATE, idSource: ids },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.created.map((item) => item.sourceText)).toEqual(["冰箱"]);
+    expect(result.value.skipped).toEqual([
+      { sourceText: "空调", reason: "inbox" },
+      { sourceText: "电视", reason: "vocabulary" },
+    ]);
+    expect((await listCaptureItems(db)).map((item) => item.sourceText).sort()).toEqual(["冰箱", "空调"]);
+  });
+
+  it("writes nothing when every word is a double", async () => {
+    await add("空调");
+    const result = await createNewCaptureItems(db, [{ sourceText: "空调" }], { clock: LATE, idSource: ids });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.created).toEqual([]);
+    expect(await countCaptureItems(db)).toBe(1);
   });
 });
