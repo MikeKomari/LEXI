@@ -33,12 +33,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // "user" honours prefers-reduced-motion for every motion component, which
     // the CSS media query alone cannot do because motion animates inline styles.
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-dvh justify-center p-[var(--space-4)] md:items-center md:p-[var(--space-6)] lg:p-[var(--space-8)]">
+      {/*
+        From md up the window is pinned to the viewport and never moves; only
+        <main> (and panels inside it) scroll. Phones keep normal page scrolling.
+      */}
+      <div className="flex min-h-dvh justify-center p-[var(--space-4)] md:h-dvh md:overflow-hidden md:p-[var(--space-6)] lg:p-[var(--space-8)]">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="app-window surface-glass flex min-h-[calc(100dvh-var(--space-8)*2)] flex-col p-[var(--shell-padding)]"
+          className="app-window surface-glass flex min-h-[calc(100dvh-var(--space-8)*2)] flex-col p-[var(--shell-padding)] md:h-full md:min-h-0"
         >
           <header className="flex flex-wrap items-center gap-[var(--space-3)] pb-[var(--space-5)]">
             <Link
@@ -74,11 +78,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <div className="flex flex-1 gap-[var(--gutter)]">
-            <div className="hidden md:flex">
+          <div className="flex flex-1 gap-[var(--gutter)] md:min-h-0">
+            <div className="hidden md:flex md:min-h-0">
               <IconRail onCapture={() => goAndFocus("/inbox", "capture")} />
             </div>
-            <main className="flex min-w-0 flex-1 flex-col gap-[var(--gutter)]">{children}</main>
+            <main className="scroll-area flex min-w-0 flex-1 flex-col gap-[var(--gutter)] md:min-h-0">{children}</main>
           </div>
         </motion.div>
       </div>
