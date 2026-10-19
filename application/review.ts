@@ -1,7 +1,7 @@
 import type { LexiDatabase } from "./repositories";
-import type { Concept, Example, LanguageEntry, ReviewState } from "@/domain/entities";
+import type { Concept, Example, LanguageEntry, ReviewLogEntry, ReviewState } from "@/domain/entities";
 import type { EntityId } from "@/domain/ids";
-import type { LanguageCode } from "@/domain/language";
+import { SUPPORTED_LANGUAGES, type LanguageCode } from "@/domain/language";
 import { createId, nowIso } from "@/domain/ids";
 import {
   newReviewState,
@@ -187,4 +187,51 @@ export async function reviewOverviewStats(
 
     return result;
   });
+}
+
+export type ActivityDay = {
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string;
+  counts: Record<LanguageCode, number>;
+};
+
+export function localDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Ratings per local day for the last `days` days, today last. Days with no reviews are zero. */
+export function bucketReviewLog(
+  log: readonly ReviewLogEntry[],
+  days: number,
+  today: Date,
+): ActivityDay[] {
+  const buckets: ActivityDay[] = [];
+  const index = new Map<string, ActivityDay>();
+
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+    const bucket: ActivityDay = { date: localDateKey(day), counts: { zh: 0, ja: 0, ko: 0 } };
+    buckets.push(bucket);
+    index.set(bucket.date, bucket);
+  }
+
+  for (const row of log) {
+    const bucket = index.get(localDateKey(new Date(row.reviewedAt)));
+    if (bucket && SUPPORTED_LANGUAGES.includes(row.language)) bucket.counts[row.language] += 1;
+  }
+
+  return buckets;
+}
+
+export async function reviewActivity(
+  db: LexiDatabase,
+  days: number,
+  options: { clock?: Clock } = {},
+): Promise<ActivityDay[]> {
+  const today = (options.clock ?? (() => new Date()))();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+  const log = await db.read((stores) => stores.reviewLog.since(start.toISOString()));
+  return bucketReviewLog(log, days, today);
 }

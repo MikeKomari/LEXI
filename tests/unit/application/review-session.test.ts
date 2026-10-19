@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LexiDatabase } from "@/application/repositories";
-import { listReviewQueue, recordReviewRating } from "@/application/review";
-import type { LanguageEntry } from "@/domain/entities";
+import { dashboardSummary } from "@/application/dashboard";
+import {
+  bucketReviewLog,
+  listReviewQueue,
+  recordReviewRating,
+  reviewActivity,
+} from "@/application/review";
+import type { LanguageEntry, ReviewLogEntry } from "@/domain/entities";
 import type { LanguageCode } from "@/domain/language";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
@@ -106,4 +112,63 @@ describe("the review log", () => {
     );
   });
 
+  it("buckets ratings by local day, with empty days as zero and today last", () => {
+    const today = new Date(2026, 9, 14, 18, 0);
+    const log: ReviewLogEntry[] = [
+      { id: "1", languageEntryId: "a", language: "zh", rating: "good", reviewedAt: new Date(2026, 9, 14, 9).toISOString() },
+      { id: "2", languageEntryId: "b", language: "ja", rating: "good", reviewedAt: new Date(2026, 9, 14, 10).toISOString() },
+      { id: "3", languageEntryId: "a", language: "zh", rating: "hard", reviewedAt: new Date(2026, 9, 12, 9).toISOString() },
+      { id: "4", languageEntryId: "a", language: "zh", rating: "hard", reviewedAt: new Date(2026, 8, 1, 9).toISOString() },
+    ];
+
+    const days = bucketReviewLog(log, 3, today);
+    expect(days.map((day) => day.date)).toEqual(["2026-10-12", "2026-10-13", "2026-10-14"]);
+    expect(days.map((day) => day.counts.zh)).toEqual([1, 0, 1]);
+    expect(days[2]?.counts.ja).toBe(1);
+  });
+
+  it("reads activity for a range from the database", async () => {
+    await seedTea();
+    await recordReviewRating(db, "ent_zh", "good", { clock, idSource: ids });
+    const days = await reviewActivity(db, 7, { clock });
+    expect(days).toHaveLength(7);
+    expect(days.reduce((sum, day) => sum + day.counts.zh, 0)).toBe(1);
+  });
+});
+
+describe("the dashboard summary", () => {
+  it("is computed from stored entries and review state, per language", async () => {
+    await seedTea();
+    await db.run(async (stores) => {
+      await stores.concepts.put({
+        id: "cpt_water",
+        label: "water",
+        notes: "",
+        tags: [],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+      await stores.languageEntries.put(entry("ent_water_zh", "cpt_water", "zh", "水"));
+      // A placeholder: a relationship target with no entry of its own.
+      await stores.concepts.put({
+        id: "cpt_placeholder",
+        label: "空气",
+        notes: "",
+        tags: [],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+    });
+    await recordReviewRating(db, "ent_zh", "good", { clock, idSource: ids });
+
+    const summary = await dashboardSummary(db, { clock });
+    expect(summary.concepts).toBe(2);
+    expect(summary.byLanguage.zh.entries).toBe(2);
+    expect(summary.byLanguage.zh.reviewed).toBe(1);
+    expect(summary.byLanguage.zh.due).toBe(1);
+    expect(summary.byLanguage.zh.coveragePercent).toBe(100);
+    expect(summary.byLanguage.ja.coveragePercent).toBe(50);
+    expect(summary.byLanguage.zh.duePercent).toBe(50);
+    expect(summary.dueNow).toBe(3);
+  });
 });
