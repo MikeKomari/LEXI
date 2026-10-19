@@ -90,8 +90,8 @@ Derivation rule — do **not** derive dark values by subtracting lightness. Thes
 ### Typography
 | Token | Role | Value |
 |---|---|---|
-| `--font-display` | Greetings, page titles | `"Urbanist", system-ui, sans-serif` |
-| `--font-body` | Everything else | `"Urbanist", system-ui, sans-serif` |
+| `--font-display` | Greetings, page titles, card titles, stat figures | `"Urbanist", system-ui, sans-serif` |
+| `--font-body` | Everything else | `"Hanken Grotesk", system-ui, sans-serif` (Urbanist read poorly at 12–14 px) |
 | `--font-cjk-zh` | Chinese entry text | PingFang SC, Hiragino Sans GB, Microsoft YaHei, Source Han Sans SC, Noto Sans SC |
 | `--font-cjk-ja` | Japanese entry text | Hiragino Sans, Yu Gothic, Meiryo, Noto Sans JP |
 | `--font-cjk-ko` | Korean entry text | Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR |
@@ -112,7 +112,7 @@ Size and weight are tokens too; components must not inline raw px values or weig
 
 Line height is a token because CJK needs more of it than Latin: use `--leading-cjk` (`1.8`) for Chinese, Japanese, and Korean entry text and `--leading-normal` elsewhere.
 
-Urbanist is the closest Google Fonts match to the rounded geometric sans in the references. Load weights 300, 400, 500, 600.
+Urbanist is the closest Google Fonts match to the rounded geometric sans in the references and is kept for display text. Load weights 300, 400, 500, 600. Body text uses Hanken Grotesk (400, 500, 600), which stays legible at caption sizes.
 
 ### Performance constraint on depth
 

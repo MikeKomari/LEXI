@@ -112,6 +112,7 @@
   }
 
   .card-title {
+    font-family: var(--font-display);
     font-size: var(--text-card-title);
     font-weight: var(--weight-medium);
     line-height: var(--leading-snug);
@@ -215,6 +216,7 @@
   }
 
   .stat-value {
+    font-family: var(--font-display);
     font-size: var(--text-stat);
     font-weight: var(--weight-light);
     line-height: var(--leading-tight);
