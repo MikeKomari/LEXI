@@ -46,6 +46,7 @@
 
   input,
   textarea,
+  select,
   button {
     font: inherit;
     color: inherit;
@@ -55,9 +56,26 @@
     cursor: pointer;
   }
 
+  /* Disabled actions looked identical to live ones. */
+  button:disabled,
+  button[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  ::placeholder {
+    color: var(--color-ink-muted);
+    opacity: 0.8;
+  }
+
+  /* The lavender ring was close to invisible on the pale surfaces (1.7:1). */
   :focus-visible {
-    outline: 2px solid var(--color-accent-lavender-strong);
+    outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
+  }
+
+  .text-danger {
+    color: var(--color-danger);
   }
 }
 
@@ -265,6 +283,23 @@
   .cjk-ko {
     font-family: var(--font-cjk-ko);
     line-height: var(--leading-cjk);
+  }
+
+  /*
+   * Han characters are shared between Chinese and Japanese but drawn differently
+   * (直, 骨, 角). Text tagged with its language gets that language's font even
+   * where only the generic .cjk class is set.
+   */
+  :lang(zh) {
+    font-family: var(--font-cjk-zh);
+  }
+
+  :lang(ja) {
+    font-family: var(--font-cjk-ja);
+  }
+
+  :lang(ko) {
+    font-family: var(--font-cjk-ko);
   }
 
   @media (prefers-reduced-motion: reduce) {
