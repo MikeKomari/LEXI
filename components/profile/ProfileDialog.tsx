@@ -75,7 +75,7 @@ export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDial
       >
         <div className="flex flex-col gap-[var(--space-3)]">
           <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]">
-            <Icon name="logo" size={20} weight="semibold" />
+            <Icon name="logo" size={24} weight="semibold" />
           </span>
           <h2 id={titleId} className="card-title !text-[26px]">
             {welcome ? "Welcome to LEXI" : "Your profile"}

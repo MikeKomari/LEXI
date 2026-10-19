@@ -35,9 +35,9 @@ import {
  * and the middle one is the shortest.
  */
 const LexiMark = createLucideIcon("lexi-mark", [
-  ["path", { d: "M7 7.25 16.5 6.25", key: "top" }],
-  ["path", { d: "M8.75 12.25 15 11.5", key: "middle" }],
-  ["path", { d: "M4.5 18 19.5 16.75", key: "bottom" }],
+  ["path", { d: "M6 7.5 16.5 5", key: "top" }],
+  ["path", { d: "M8.5 13 14.5 11.75", key: "middle" }],
+  ["path", { d: "M2.5 20 21.5 16.5", key: "bottom" }],
 ]);
 
 const GLYPHS = {
