@@ -29,7 +29,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const { data: stats } = useLiveQuery((db) => reviewOverviewStats(db), []);
   const due = stats ? stats.zh.due + stats.ja.due + stats.ko.due : 0;
-  const dueLabel = due === 0 ? "Review, nothing due" : `Review, ${due} ${due === 1 ? "card" : "cards"} due`;
 
   const profile = useProfile();
   const [editingProfile, setEditingProfile] = useState(false);
@@ -64,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
 
             <div className="ml-auto flex items-center gap-[var(--space-2)] order-3 w-full overflow-x-auto md:order-none md:ml-0 md:w-auto md:flex-1 md:justify-center">
-              <PillNav />
+              <PillNav reviewDue={due} />
             </div>
 
             <div className="ml-auto flex items-center gap-[var(--space-2)]">
@@ -73,10 +72,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 label="Search vocabulary"
                 onClick={() => goAndFocus("/vocabulary", "search")}
               />
-              <Link href="/review" aria-label={dueLabel} title={dueLabel} className="icon-button">
-                <Icon name="bell" size={20} />
-                {due > 0 && <span className="unread-dot" aria-hidden="true" />}
-              </Link>
               <button
                 type="button"
                 title={avatarLabel}

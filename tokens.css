@@ -13,6 +13,8 @@
   /* The one strong fill: the active tab, primary buttons and the logo. */
   --color-action: #46285a;
   --color-on-action: #ffffff;
+  /* Text on a pastel accent fill, such as the Review tab's due count. */
+  --color-on-accent: #1e1424;
   /* Plum-tinted grey: 6.2:1 on the inset surface, 4.8:1 at the pink end of the card gradient. */
   --color-ink-muted: #605566;
   --color-track: #e2dbe3;
@@ -111,6 +113,7 @@
   --color-ink: #ffffff;
   --color-action: #e6d6f5;
   --color-on-action: #2a1636;
+  --color-on-accent: #2a1636;
   --color-ink-muted: #a197ab;
   --color-track: #41374d;
 
