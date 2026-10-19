@@ -50,6 +50,19 @@ export function DashboardScreen() {
           action: "Browse",
           tint: "tint-warm-b",
         },
+        // Only while there is nothing to review or browse yet.
+        ...(summary.concepts === 0
+          ? [
+              {
+                name: "New here?",
+                description: "See how capture, enrich and review fit together in four short steps.",
+                meta: "2 min read",
+                href: "/guide",
+                action: "Read",
+                tint: "tint-violet",
+              },
+            ]
+          : []),
       ]
     : [];
 
