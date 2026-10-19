@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { useLiveQuery } from "../useLiveQuery";
+import { ConceptGraph, type GraphNode } from "./ConceptGraph";
 import {
   addExample,
   getConceptDetail,
@@ -38,13 +39,13 @@ function formKeys(save: () => void, cancel: () => void) {
   };
 }
 
-export type LinksSectionProps = {
+type LinksListProps = {
   detail: ConceptDetail;
   onSelect: (conceptId: string) => void;
 };
 
-/** Typed relationships and shared-character words, as a list. */
-export function LinksList({ detail, onSelect }: LinksSectionProps) {
+/** Typed relationships and shared-character words, as a list under the graph. */
+function LinksList({ detail, onSelect }: LinksListProps) {
   if (detail.relationships.length === 0 && detail.characterLinks.length === 0) {
     return (
       <p className="card-sub">
@@ -100,13 +101,41 @@ export function LinksList({ detail, onSelect }: LinksSectionProps) {
   );
 }
 
+/** Stored relationships first, then shared-character words, each concept once. */
+function graphNodes(detail: ConceptDetail): GraphNode[] {
+  const nodes = new Map<string, GraphNode>();
+  for (const view of detail.relationships) {
+    const id = view.other?.id ?? view.relationship.id;
+    if (nodes.has(id)) continue;
+    const forms = view.otherForms ?? [];
+    nodes.set(id, {
+      id,
+      form: forms[0] ?? view.other?.label ?? "?",
+      label: view.other?.label ?? "",
+      relation: view.typeLabel,
+      kind: "typed",
+      selectable: !!view.other && forms.length > 0,
+    });
+  }
+  for (const link of detail.characterLinks) {
+    if (nodes.has(link.conceptId)) continue;
+    nodes.set(link.conceptId, {
+      id: link.conceptId,
+      form: link.forms[0] ?? link.other.label,
+      label: link.other.label,
+      relation: `Shares ${link.shared.join(" ")}`,
+      kind: "character",
+      selectable: true,
+    });
+  }
+  return [...nodes.values()];
+}
+
 type ConceptPanelProps = {
   conceptId: string;
   db: LexiDatabase;
   onClose: () => void;
   onSelect: (conceptId: string) => void;
-  /** Rendered in place of the plain links list when given. */
-  renderLinks?: (props: LinksSectionProps) => React.ReactNode;
   /** Move focus to the heading whenever the word changes, as an overlay should. */
   focusOnChange?: boolean;
 };
@@ -115,7 +144,7 @@ type ConceptPanelProps = {
  * Everything about one concept: its three entries, links and examples, with
  * inline editing. Shown beside the vocabulary table, or over it on narrow screens.
  */
-export function ConceptPanel({ conceptId, db, onClose, onSelect, renderLinks, focusOnChange = true }: ConceptPanelProps) {
+export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange = true }: ConceptPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { data: detail, loading } = useLiveQuery((database) => getConceptDetail(database, conceptId), [conceptId]);
 
@@ -263,7 +292,7 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, renderLinks, fo
           const editing = entry && editingEntryId === entry.id;
 
           return (
-            <div key={language} className="rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]">
+            <div key={language} className="rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] px-[var(--space-3)] py-[var(--space-2)]">
               <div className="flex items-center justify-between gap-[var(--space-2)]">
                 <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
                   {name} {LANGUAGE_LABELS[language].nativeLabel}
@@ -275,7 +304,7 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, renderLinks, fo
                       setEditingEntryId(entry.id);
                       setDraft({ writtenForm: entry.writtenForm, reading: entry.reading, meaning: entry.meaning });
                     }}
-                    className="icon-button h-7 w-7"
+                    className="icon-button h-6 w-6"
                     aria-label={`Edit the ${name} entry`}
                     title={`Edit the ${name} entry`}
                   >
@@ -333,11 +362,13 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, renderLinks, fo
                 </div>
               ) : (
                 <div className="flex flex-wrap items-baseline gap-x-[var(--space-3)]">
-                  <span lang={LANGUAGE_TAG[language]} className={`cjk-${language} text-[length:var(--text-card-title)] font-[number:var(--weight-medium)]`}>
+                  <span lang={LANGUAGE_TAG[language]} className={`cjk-${language} text-[length:var(--text-card-title)] font-[number:var(--weight-medium)] leading-snug`}>
                     {entry.writtenForm}
                   </span>
                   <span className="text-[length:var(--text-label)] text-[var(--color-ink-muted)]">{entry.reading}</span>
-                  <span className="w-full text-[length:var(--text-label)]">{entry.meaning}</span>
+                  {entry.meaning && entry.meaning !== concept.label && (
+                    <span className="text-[length:var(--text-label)]">{entry.meaning}</span>
+                  )}
                 </div>
               )}
             </div>
@@ -357,7 +388,26 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, renderLinks, fo
 
       <section className="flex flex-col gap-[var(--space-2)]">
         <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Links</h3>
-        {renderLinks ? renderLinks({ detail, onSelect }) : <LinksList detail={detail} onSelect={onSelect} />}
+        {(detail.relationships.length > 0 || detail.characterLinks.length > 0) && (
+          <>
+            <ConceptGraph
+              center={{ form: headline?.writtenForm ?? concept.label, label: concept.label }}
+              nodes={graphNodes(detail)}
+              onSelect={onSelect}
+            />
+            <p className="flex flex-wrap items-center gap-[var(--space-3)] text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+              <span className="flex items-center gap-[var(--space-1)]">
+                <span aria-hidden="true" className="inline-block h-0.5 w-4 bg-[var(--color-accent-lavender-strong)]" />
+                Stored relationship
+              </span>
+              <span className="flex items-center gap-[var(--space-1)]">
+                <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-[var(--color-accent-pink-strong)]" />
+                Shares a character
+              </span>
+            </p>
+          </>
+        )}
+        <LinksList detail={detail} onSelect={onSelect} />
       </section>
 
       <section className="flex flex-col gap-[var(--space-2)]">

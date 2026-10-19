@@ -72,7 +72,7 @@ describe("the vocabulary screen", () => {
     await user.click(await screen.findByRole("button", { name: /学生/ }));
     const panel = await screen.findByRole("complementary", { name: "Word details" });
     expect(await within(panel).findByRole("heading", { name: "student" })).toBeDefined();
-    expect(within(panel).getByText("学习")).toBeDefined();
+    expect(within(panel).getAllByText("学习").length).toBeGreaterThan(0);
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("complementary", { name: "Word details" })).toBeNull();
@@ -102,5 +102,17 @@ describe("the vocabulary screen", () => {
 
     await user.click(screen.getByRole("button", { name: "school, 2 words" }));
     expect(screen.queryByRole("button", { name: /学生/ })).toBeNull();
+  });
+
+  it("draws the word's links as a graph and opens a node on click", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: /学生/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    const graph = await within(panel).findByRole("group", { name: /student and 1 linked word/ });
+
+    await user.click(within(graph).getByRole("button", { name: /学习, study/ }));
+    expect(await within(panel).findByRole("heading", { name: "study" })).toBeDefined();
   });
 });
