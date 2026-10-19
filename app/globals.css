@@ -281,6 +281,15 @@
     outline-offset: -2px;
   }
 
+  .graph-node:focus-visible {
+    outline: none;
+  }
+
+  .graph-node:focus-visible circle {
+    stroke: var(--color-focus-ring);
+    stroke-width: 3;
+  }
+
   .rail {
     border-radius: var(--radius-pill);
     padding: var(--space-2);

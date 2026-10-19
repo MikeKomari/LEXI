@@ -88,6 +88,8 @@ export function conceptMatches(
   return haystack.includes(query);
 }
 
+const LANGUAGE_RANK: Record<LanguageCode, number> = { zh: 0, ja: 1, ko: 2 };
+
 /*
  * A concept with no live entry is a placeholder: enrichment creates one when a
  * relationship points at a word you have not added yet, so that the link is
@@ -172,7 +174,9 @@ export async function getConceptDetail(
 
     const conceptById = new Map(allConcepts.map((item) => [item.id, item] as const));
     const formsByConcept = new Map<EntityId, string[]>();
-    for (const entry of allEntries) {
+    // Chinese first, so a linked word is shown in its Chinese form wherever it has one.
+    const byLanguage = [...allEntries].sort((a, b) => LANGUAGE_RANK[a.language] - LANGUAGE_RANK[b.language]);
+    for (const entry of byLanguage) {
       const forms = formsByConcept.get(entry.conceptId) ?? [];
       if (!forms.includes(entry.writtenForm)) forms.push(entry.writtenForm);
       formsByConcept.set(entry.conceptId, forms);
