@@ -10,8 +10,10 @@ import { IconRail } from "./IconRail";
 import { PillNav } from "./PillNav";
 import { useLiveQuery } from "../useLiveQuery";
 import { reviewOverviewStats } from "@/application/review";
+import { useProfile } from "../useProfile";
+import { ProfileDialog } from "../profile/ProfileDialog";
 import { requestFocus, type FocusTarget } from "@/lib/focus-request";
-import { LOCAL_PROFILE, initialsOf } from "@/lib/profile";
+import { initialsOf } from "@/lib/profile";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -28,6 +30,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: stats } = useLiveQuery((db) => reviewOverviewStats(db), []);
   const due = stats ? stats.zh.due + stats.ja.due + stats.ko.due : 0;
   const dueLabel = due === 0 ? "Review, nothing due" : `Review, ${due} ${due === 1 ? "card" : "cards"} due`;
+
+  const profile = useProfile();
+  const initials = profile?.name ? initialsOf(profile.name) : "";
+  const profileLabel = profile?.name
+    ? `Profile: ${profile.name}${profile.role ? `, ${profile.role}` : ""}`
+    : "Profile";
 
   return (
     // "user" honours prefers-reduced-motion for every motion component, which
@@ -68,12 +76,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {due > 0 && <span className="unread-dot" aria-hidden="true" />}
               </Link>
               <span
-                title={`Local profile: ${LOCAL_PROFILE.displayName}`}
-                aria-label={`Local profile: ${LOCAL_PROFILE.displayName}`}
+                title={profileLabel}
+                aria-label={profileLabel}
                 role="img"
                 className="flex h-9 w-9 select-none items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-accent-lavender)] text-[length:var(--text-label)] font-[number:var(--weight-medium)] text-[var(--color-ink)]"
               >
-                {initialsOf(LOCAL_PROFILE.displayName)}
+                {initials || <Icon name="user" size={20} />}
               </span>
             </div>
           </header>
@@ -100,6 +108,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <Icon name="plus" size={24} />
       </button>
+
+      {/* null means first visit; undefined means localStorage has not been read yet. */}
+      {profile === null && <ProfileDialog />}
     </MotionConfig>
   );
 }
