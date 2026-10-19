@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useId } from "react";
+import { useId, useRef } from "react";
 
 type SegmentedPillsProps<T extends string> = {
   options: readonly T[];
@@ -19,17 +19,42 @@ export function SegmentedPills<T extends string>({
   size = "sm",
 }: SegmentedPillsProps<T>) {
   const groupId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+
+  /*
+   * These pills pick one value from a set, so they are a radio group, not tabs:
+   * there is no tab panel. Arrow keys move the choice, and only the selected
+   * pill is in the Tab order.
+   */
+  function onKeyDown(event: React.KeyboardEvent) {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const index = options.indexOf(value);
+    const next = options[(index + step + options.length) % options.length];
+    if (next === undefined) return;
+    onChange(next);
+    groupRef.current?.querySelector<HTMLButtonElement>(`[data-option="${CSS.escape(next)}"]`)?.focus();
+  }
 
   return (
-    <div role="tablist" aria-label={label} className="flex items-center gap-[var(--space-2)]">
+    <div
+      ref={groupRef}
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className="flex flex-wrap items-center gap-[var(--space-2)]"
+    >
       {options.map((option) => {
         const isActive = option === value;
         return (
           <motion.button
             key={option}
             type="button"
-            role="tab"
-            aria-selected={isActive}
+            role="radio"
+            aria-checked={isActive}
+            tabIndex={isActive ? 0 : -1}
+            data-option={option}
             onClick={() => onChange(option)}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}

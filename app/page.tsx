@@ -1,4 +1,3 @@
-import { AppShell } from "@/components/shell/AppShell";
 import { Card } from "@/components/ui/Card";
 import { ListCard } from "@/components/ui/ListCard";
 import { RankedRow } from "@/components/ui/RankedRow";
@@ -10,7 +9,7 @@ import { LANGUAGES } from "@/lib/profile";
 
 export default function DashboardPage() {
   return (
-    <AppShell>
+    <>
       <div className="flex flex-col gap-[var(--space-1)]">
         <DashboardGreeting />
         <p className="card-sub">Three languages, one lexicon. Review each on its own schedule.</p>
@@ -57,6 +56,6 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
-    </AppShell>
+    </>
   );
 }
