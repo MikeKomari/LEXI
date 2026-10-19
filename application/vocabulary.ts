@@ -13,6 +13,7 @@ import { fail, issue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { LanguageCode } from "@/domain/language";
 import { relationshipLabel } from "@/domain/relationships";
+import { buildCharacterIndex, characterLinksFor, type CharacterLink } from "@/domain/characters";
 import type { Clock, IdSource } from "./capture";
 
 export type VocabularyFilter = {
@@ -40,6 +41,8 @@ export type ConceptDetail = {
   entries: LanguageEntry[];
   examples: Example[];
   relationships: RelationshipView[];
+  /** Concepts that share a Han character, derived on the fly and not stored. */
+  characterLinks: (CharacterLink & { other: Concept })[];
 };
 
 export function conceptMatches(
@@ -156,10 +159,23 @@ export async function getConceptDetail(
       ...new Map([...outgoing, ...incoming].map((row) => [row.id, row] as const)).values(),
     ].filter((relationship) => relationship.archivedAt === undefined);
 
+    const linkedIds = new Set(
+      relationships.map((relationship) =>
+        relationship.sourceConceptId === conceptId
+          ? relationship.targetConceptId
+          : relationship.sourceConceptId,
+      ),
+    );
+
+    const characterLinks = characterLinksFor(buildCharacterIndex(allEntries), conceptId)
+      .filter((link) => !linkedIds.has(link.conceptId) && conceptById.has(link.conceptId))
+      .map((link) => ({ ...link, other: conceptById.get(link.conceptId)! }));
+
     return {
       concept,
       entries,
       examples,
+      characterLinks,
       relationships: relationships.map((relationship) => {
         const isOutgoing = relationship.sourceConceptId === conceptId;
         const otherId = isOutgoing ? relationship.targetConceptId : relationship.sourceConceptId;
