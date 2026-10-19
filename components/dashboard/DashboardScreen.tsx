@@ -29,7 +29,6 @@ export function DashboardScreen() {
               : "Nothing is due. Your schedule is clear for now.",
           meta: `${summary.dueNow} due`,
           href: "/review",
-          icon: "review" as const,
           action: summary.dueNow > 0 ? "Start" : "Open",
           tint: "tint-warm-a",
         },
@@ -41,7 +40,6 @@ export function DashboardScreen() {
               : "Nothing waiting. Capture new words in the inbox first.",
           meta: plural(summary.captured, "capture", "captures"),
           href: summary.captured > 0 ? "/enrich" : "/inbox",
-          icon: "enrich" as const,
           action: summary.captured > 0 ? "Enrich" : "Capture",
           tint: "tint-cool",
         },
@@ -50,7 +48,6 @@ export function DashboardScreen() {
           description: "Browse every concept with its three languages and links.",
           meta: plural(summary.concepts, "concept", "concepts"),
           href: "/vocabulary",
-          icon: "vocabulary" as const,
           action: "Browse",
           tint: "tint-warm-b",
         },
@@ -62,7 +59,6 @@ export function DashboardScreen() {
                 description: "See how capture, enrich and review fit together in four short steps.",
                 meta: "2 min read",
                 href: "/guide",
-                icon: "help" as const,
                 action: "Read",
                 tint: "tint-violet",
               },
@@ -101,11 +97,11 @@ export function DashboardScreen() {
         </div>
 
         <Card title="Next up" subtitle="Pick up where you left off">
-          <ul className="-mx-[var(--space-3)] flex flex-col gap-[var(--space-1)]">
+          <div className="flex flex-col gap-[var(--gutter)]">
             {nextSteps.map((step, index) => (
               <ListCard key={step.name} index={index} {...step} />
             ))}
-          </ul>
+          </div>
         </Card>
       </div>
     </>
