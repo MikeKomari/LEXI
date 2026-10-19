@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   archiveCaptureItem,
-  createCaptureItem,
-  createCaptureItems,
+  createNewCaptureItems,
   listCaptureItems,
   matchesCaptureFilter,
   restoreCaptureItem,
   updateCaptureItem,
   type CaptureDraft,
   type CaptureFilter,
+  type SkippedCapture,
 } from "@/application/capture";
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
 import type { DomainIssue } from "@/domain/errors";
@@ -34,6 +34,7 @@ export function useCaptureInbox() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [issues, setIssues] = useState<readonly DomainIssue[]>([]);
+  const [skipped, setSkipped] = useState<readonly SkippedCapture[]>([]);
   const [loading, setLoading] = useState(true);
 
   /*
@@ -82,33 +83,28 @@ export function useCaptureInbox() {
     });
   }, [items]);
 
-  const add = useCallback(
-    async (draft: CaptureDraft) => {
-      if (!db) return false;
-      const result = await createCaptureItem(db, draft);
+  /*
+   * Words already in the inbox, the archive or the vocabulary are skipped
+   * rather than saved twice; the skipped list is kept so the screen can say
+   * which ones and why. Saving counts as done even when every word was a
+   * double, so the composer clears either way.
+   */
+  const addMany = useCallback(
+    async (drafts: readonly CaptureDraft[]) => {
+      if (!db || drafts.length === 0) return false;
+      const result = await createNewCaptureItems(db, drafts);
       if (!result.ok) {
         setIssues(result.issues);
         return false;
       }
       setIssues([]);
+      setSkipped(result.value.skipped);
       return true;
     },
     [db],
   );
 
-  const addMany = useCallback(
-    async (drafts: readonly CaptureDraft[]) => {
-      if (!db || drafts.length === 0) return false;
-      const result = await createCaptureItems(db, drafts);
-      if (!result.ok) {
-        setIssues(result.issues);
-        return false;
-      }
-      setIssues([]);
-      return true;
-    },
-    [db],
-  );
+  const add = useCallback((draft: CaptureDraft) => addMany([draft]), [addMany]);
 
   const edit = useCallback(
     async (id: EntityId, patch: Partial<CaptureDraft>) => {
@@ -159,6 +155,8 @@ export function useCaptureInbox() {
     [items],
   );
 
+  const dismissSkipped = useCallback(() => setSkipped([]), []);
+
   const selectedItems = useMemo(
     () => items.filter((item) => selected.has(item.id)),
     [items, selected],
@@ -179,6 +177,8 @@ export function useCaptureInbox() {
     query,
     setQuery,
     issues,
+    skipped,
+    dismissSkipped,
     add,
     addMany,
     edit,

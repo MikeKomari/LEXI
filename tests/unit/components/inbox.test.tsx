@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import { InboxScreen } from "@/components/inbox/InboxScreen";
-import { deleteLexiDatabase } from "@/infrastructure/indexeddb/database";
+import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
 let databaseName: string;
 
@@ -191,5 +191,47 @@ describe("the inbox screen", () => {
         (screen.getByRole("button", { name: /copy enrichment prompt/i }) as HTMLButtonElement).disabled,
       ).toBe(false);
     });
+  });
+
+  it("skips a word that is already in the inbox and says so", async () => {
+    const user = userEvent.setup();
+    renderInbox();
+    await waitForEmptyInbox();
+    await capture(user, "空调");
+
+    await user.type(screen.getByLabelText("Chinese text"), "空调");
+    await user.click(screen.getByRole("button", { name: /add to inbox/i }));
+
+    expect(await screen.findByText(/skipped 1 word/i)).toBeDefined();
+    expect(screen.getByText(/空调 already in the inbox/)).toBeDefined();
+    expect(screen.getByText(/1 capture item/i)).toBeDefined();
+  });
+
+  it("lists words already added to the vocabulary under Added, where they cannot be selected", async () => {
+    const seeded = await openLexiDatabase({ name: databaseName });
+    const at = "2026-10-11T09:00:00.000Z";
+    await seeded.run((stores) =>
+      stores.captureItems.put({
+        id: "cap-added",
+        sourceText: "冰箱",
+        language: "zh",
+        notes: "",
+        tags: [],
+        status: "converted",
+        batchId: null,
+        createdAt: at,
+        updatedAt: at,
+      }),
+    );
+    seeded.close();
+
+    const user = userEvent.setup();
+    renderInbox();
+    await waitForEmptyInbox();
+
+    await user.click(screen.getByRole("radio", { name: "Added" }));
+    const row = await screen.findByRole("checkbox", { name: "Select 冰箱" });
+    expect((row as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: /select all/i })).toBeNull();
   });
 });
