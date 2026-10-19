@@ -8,26 +8,46 @@ import { SegmentedPills } from "../ui/SegmentedPills";
 import { CaptureRow } from "./CaptureRow";
 import { useCaptureInbox } from "./useCaptureInbox";
 import { onFocusRequest } from "@/lib/focus-request";
+import type { CaptureSkipReason as SkipReason, SkippedCapture } from "@/application/capture";
 import { buildEnrichmentPrompt } from "@/application/enrichment";
 import { formatEnrichmentIssues } from "@/domain/enrichment";
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
 
-const STATUS_FILTERS = ["All", "Captured", "Archived"] as const;
+const STATUS_FILTERS = ["All", "Captured", "Added", "Archived"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 function filterToStatus(value: StatusFilter): CaptureStatus | "all" {
   if (value === "Captured") return "captured";
+  if (value === "Added") return "converted";
   if (value === "Archived") return "archived";
   return "all";
 }
 
 function statusToFilter(status: CaptureStatus | "all"): StatusFilter {
   if (status === "captured") return "Captured";
+  if (status === "converted") return "Added";
   if (status === "archived") return "Archived";
   return "All";
 }
 
 type EditDraft = { sourceText: string; notes: string; tags: string };
+
+const SKIP_REASON: Record<SkipReason, string> = {
+  inbox: "already in the inbox",
+  added: "already added to your vocabulary",
+  archived: "in Archived",
+  vocabulary: "already in your vocabulary",
+  repeated: "repeated in this paste",
+};
+
+/** "空调, 冰箱 already in the inbox; 洗衣机 in Archived." */
+function describeSkipped(skipped: readonly SkippedCapture[]): string {
+  const groups = new Map<SkipReason, string[]>();
+  for (const entry of skipped) {
+    groups.set(entry.reason, [...(groups.get(entry.reason) ?? []), entry.sourceText]);
+  }
+  return [...groups].map(([reason, words]) => `${words.join(", ")} ${SKIP_REASON[reason]}`).join("; ") + ".";
+}
 
 export function InboxScreen() {
   const inbox = useCaptureInbox();
@@ -218,6 +238,18 @@ export function InboxScreen() {
             </ul>
           )}
 
+          {inbox.skipped.length > 0 && (
+            <p role="status" className="flex flex-wrap items-center gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-accent-pink-soft)] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-label)]">
+              <span className="min-w-0 flex-1">
+                Skipped {inbox.skipped.length === 1 ? "1 word" : `${inbox.skipped.length} words`} so nothing is saved
+                twice: <span lang="zh-Hans" className="cjk">{describeSkipped(inbox.skipped)}</span>
+              </span>
+              <button type="button" onClick={inbox.dismissSkipped} className="pill h-8">
+                OK
+              </button>
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center gap-[var(--space-3)]">
             <button
               type="button"
@@ -270,7 +302,9 @@ export function InboxScreen() {
           <p className="card-sub">
             {statusFilter === "Archived"
               ? "Nothing archived. Archived words keep their notes and tags, so you can bring them back."
-              : "No captures here yet. Add a Chinese word above to start your inbox."}
+              : statusFilter === "Added"
+                ? "Nothing added yet. Words you enrich move here, so you can see what is already in your vocabulary."
+                : "No captures here yet. Add a Chinese word above to start your inbox."}
           </p>
         ) : (
           <ul className="flex flex-col gap-[var(--space-2)]">
