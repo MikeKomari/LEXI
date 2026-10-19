@@ -183,6 +183,20 @@
     background-color: var(--color-accent-pink-strong);
   }
 
+  /* Due count on the Review tab; it replaced a bell that only linked there. */
+  .nav-count {
+    min-width: 20px;
+    height: 20px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent-pink);
+    color: var(--color-on-accent);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-semibold);
+    line-height: 20px;
+    padding: 0 6px;
+    text-align: center;
+  }
+
   .kbd {
     display: inline-flex;
     min-width: 22px;

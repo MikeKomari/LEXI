@@ -18,7 +18,12 @@ export const NAV_ITEMS: readonly { href: string; label: string; mobileOnly?: boo
   { href: "/review", label: "Review" },
 ];
 
-export function PillNav() {
+type PillNavProps = {
+  /** Cards due across all languages, shown as a count on the Review tab. */
+  reviewDue?: number;
+};
+
+export function PillNav({ reviewDue = 0 }: PillNavProps) {
   const pathname = usePathname();
   const groupId = useId();
 
@@ -49,6 +54,12 @@ export function PillNav() {
               }`}
             >
               <span className="relative z-10 select-none">{item.label}</span>
+              {item.href === "/review" && reviewDue > 0 && (
+                <span className="nav-count relative z-10">
+                  {reviewDue}
+                  <span className="sr-only"> {reviewDue === 1 ? "card" : "cards"} due</span>
+                </span>
+              )}
             </Link>
           </motion.div>
         );
