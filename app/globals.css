@@ -224,12 +224,6 @@
     padding: var(--space-1) var(--space-3);
   }
 
-  .tinted-card {
-    border-radius: var(--radius-card);
-    padding: var(--space-4);
-    color: var(--color-ink);
-  }
-
   .tint-warm-a { background-image: linear-gradient(135deg, var(--color-card-warm-a-from), var(--color-card-warm-a-to)); }
   .tint-cool   { background-image: linear-gradient(135deg, var(--color-card-cool-from), var(--color-card-cool-to)); }
   .tint-warm-b { background-image: linear-gradient(135deg, var(--color-card-warm-b-from), var(--color-card-warm-b-to)); }
