@@ -1,23 +1,51 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LOCAL_PROFILE, greetingFor } from "@/lib/profile";
+import { LOCAL_PROFILE } from "@/lib/profile";
+import { GREETING_WINDOW_HOURS, fillName, pickGreeting, type Greeting } from "@/lib/greetings";
+import { LANGUAGE_LABELS, LANGUAGE_TAG } from "@/domain/language";
+
+const RECHECK_MS = 10 * 60 * 1000;
 
 /*
  * The greeting depends on the reader's local clock, so it is resolved in an
  * effect after mount. That keeps the dashboard statically prerenderable and
- * avoids a hydration mismatch between the prerendered HTML and the browser.
+ * avoids a hydration mismatch. It is rechecked every ten minutes, so a
+ * dashboard left open picks up the next three-hour greeting on its own.
  */
 export function DashboardGreeting() {
-  const [greeting, setGreeting] = useState<string | null>(null);
+  const [greeting, setGreeting] = useState<Greeting | null>(null);
 
   useEffect(() => {
-    setGreeting(greetingFor(new Date()));
+    const update = () => setGreeting(pickGreeting(new Date()));
+    update();
+    const timer = setInterval(update, RECHECK_MS);
+    return () => clearInterval(timer);
   }, []);
 
+  const name = LOCAL_PROFILE.displayName;
+
   return (
-    <h1 className="page-title">
-      {greeting === null ? LOCAL_PROFILE.displayName : `${greeting}, ${LOCAL_PROFILE.displayName}`}
-    </h1>
+    <div className="flex flex-col gap-[var(--space-1)]">
+      <h1 className="page-title">
+        {greeting ? (
+          <span
+            lang={LANGUAGE_TAG[greeting.language]}
+            // Urbanist has no CJK glyphs, so Latin (the name) stays in the display
+            // face and only the CJK characters fall through to the system font.
+            style={{ fontFamily: `var(--font-urbanist), var(--font-cjk-${greeting.language})` }}
+          >
+            {fillName(greeting.text, name)}
+          </span>
+        ) : (
+          name
+        )}
+      </h1>
+      <p className="card-sub" title={`A new greeting every ${GREETING_WINDOW_HOURS} hours`}>
+        {greeting
+          ? `${LANGUAGE_LABELS[greeting.language].label} · ${fillName(greeting.gloss, name)}`
+          : "Three languages, one lexicon."}
+      </p>
+    </div>
   );
 }
