@@ -1,268 +1,279 @@
 @import "tailwindcss";
 
-html {
-  color-scheme: light;
-}
-
-html[data-theme="dark"] {
-  color-scheme: dark;
-}
-
-body {
-  min-height: 100dvh;
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--text-body);
-  line-height: var(--leading-normal);
-  color: var(--color-ink);
-  background-color: var(--color-bg-gradient-end);
-  transition: color var(--motion-slow) var(--ease-standard);
-}
-
 /*
- * The backdrop is a fixed layer rather than `background-attachment: fixed`,
- * which forces a full-viewport repaint on every scroll. It paints once and is
- * never invalidated by scrolling.
+ * Tailwind v4 puts utilities in a cascade layer, and unlayered CSS beats every
+ * layer. These rules used to be unlayered, so `button { color: inherit }` and
+ * `.pill { color }` overrode utilities such as text-[var(--color-ink-on-dark)]:
+ * the active nav pill, the + button and the theme toggle drew black on black.
+ * Layered here, a utility on an element wins over these defaults again.
  */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background-image: linear-gradient(
-    135deg,
-    var(--color-bg-gradient-start) 0%,
-    var(--color-bg-gradient-end) 100%
-  );
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: var(--text-body);
+    line-height: var(--leading-normal);
+    color: var(--color-ink);
+    background-color: var(--color-bg-gradient-end);
+    transition: color var(--motion-slow) var(--ease-standard);
+  }
+
+  /*
+   * The backdrop is a fixed layer rather than `background-attachment: fixed`,
+   * which forces a full-viewport repaint on every scroll. It paints once and is
+   * never invalidated by scrolling.
+   */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-image: linear-gradient(
+      135deg,
+      var(--color-bg-gradient-start) 0%,
+      var(--color-bg-gradient-end) 100%
+    );
+  }
+
+  input,
+  textarea,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-lavender-strong);
+    outline-offset: 2px;
+  }
 }
 
-input,
-textarea,
-button {
-  font: inherit;
-  color: inherit;
-}
+@layer components {
+  .surface-glass {
+    background-color: color-mix(in srgb, var(--color-app-shell) 86%, transparent);
+    -webkit-backdrop-filter: var(--blur-glass);
+    backdrop-filter: var(--blur-glass);
+  }
 
-button {
-  cursor: pointer;
-}
+  .app-window {
+    width: 100%;
+    max-width: var(--content-max);
+    border-radius: var(--radius-shell);
+    box-shadow: var(--shadow-card);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent-lavender-strong);
-  outline-offset: 2px;
-}
+  /*
+   * Cards stay translucent so the backdrop shows through, but they do not blur.
+   * Stacking `backdrop-filter` on the window, the rail and every card meant
+   * several live blur passes per frame; only the shell and the rail blur now.
+   */
+  .card {
+    border-radius: var(--radius-card);
+    padding: var(--card-padding);
+    background-color: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    box-shadow: inset 0 1px 0 var(--color-highlight-inset);
+  }
 
-.surface-glass {
-  background-color: color-mix(in srgb, var(--color-app-shell) 86%, transparent);
-  -webkit-backdrop-filter: var(--blur-glass);
-  backdrop-filter: var(--blur-glass);
-}
+  .card-inset {
+    border-radius: var(--radius-inner);
+    background-color: color-mix(in srgb, var(--color-surface-inset) 80%, transparent);
+    padding: var(--space-4);
+  }
 
-.app-window {
-  width: 100%;
-  max-width: var(--content-max);
-  border-radius: var(--radius-shell);
-  box-shadow: var(--shadow-card);
-}
+  .card-title {
+    font-size: var(--text-card-title);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-snug);
+  }
 
-/*
- * Cards stay translucent so the backdrop shows through, but they do not blur.
- * Stacking `backdrop-filter` on the window, the rail and every card meant
- * several live blur passes per frame; only the shell and the rail blur now.
- */
-.card {
-  border-radius: var(--radius-card);
-  padding: var(--card-padding);
-  background-color: color-mix(in srgb, var(--color-surface) 88%, transparent);
-  box-shadow: inset 0 1px 0 var(--color-highlight-inset);
-}
+  .card-sub {
+    font-size: var(--text-caption);
+    font-weight: var(--weight-regular);
+    color: var(--color-ink-muted);
+  }
 
-.card-inset {
-  border-radius: var(--radius-inner);
-  background-color: color-mix(in srgb, var(--color-surface-inset) 80%, transparent);
-  padding: var(--space-4);
-}
+  .page-title {
+    font-family: var(--font-display);
+    font-size: var(--text-page-title);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-tight);
+    letter-spacing: -0.01em;
+  }
 
-.card-title {
-  font-size: var(--text-card-title);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-}
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface-pill);
+    color: var(--color-ink);
+    font-size: var(--text-label);
+    font-weight: var(--weight-medium);
+    padding: var(--space-2) var(--space-4);
+    white-space: nowrap;
+  }
 
-.card-sub {
-  font-size: var(--text-caption);
-  font-weight: var(--weight-regular);
-  color: var(--color-ink-muted);
-}
+  .pill-muted {
+    background-color: var(--color-surface-pill-muted);
+  }
 
-.page-title {
-  font-family: var(--font-display);
-  font-size: var(--text-page-title);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-tight);
-  letter-spacing: -0.01em;
-}
+  .pill-ink {
+    background-color: var(--color-ink);
+    color: var(--color-ink-on-dark);
+  }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-surface-pill);
-  color: var(--color-ink);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  padding: var(--space-2) var(--space-4);
-  white-space: nowrap;
-}
+  .icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface-pill);
+    color: var(--color-ink);
+  }
 
-.pill-muted {
-  background-color: var(--color-surface-pill-muted);
-}
+  .icon-button-ink {
+    background-color: var(--color-ink);
+    color: var(--color-ink-on-dark);
+    border-radius: var(--radius-inner);
+  }
 
-.pill-ink {
-  background-color: var(--color-ink);
-  color: var(--color-ink-on-dark);
-}
+  .unread-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent-pink-strong);
+  }
 
-.icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-surface-pill);
-  color: var(--color-ink);
-}
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface-pill);
+    color: var(--color-ink);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-medium);
+    padding: var(--space-1) var(--space-3);
+  }
 
-.icon-button-ink {
-  background-color: var(--color-ink);
-  color: var(--color-ink-on-dark);
-  border-radius: var(--radius-inner);
-}
+  .tinted-card {
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+    color: var(--color-ink);
+  }
 
-.unread-dot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-accent-pink-strong);
-}
+  .tint-warm-a { background-image: linear-gradient(135deg, var(--color-card-warm-a-from), var(--color-card-warm-a-to)); }
+  .tint-cool   { background-image: linear-gradient(135deg, var(--color-card-cool-from), var(--color-card-cool-to)); }
+  .tint-warm-b { background-image: linear-gradient(135deg, var(--color-card-warm-b-from), var(--color-card-warm-b-to)); }
+  .tint-violet { background-image: linear-gradient(135deg, var(--color-card-violet-from), var(--color-card-violet-to)); }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  border-radius: var(--radius-pill);
-  background-color: var(--color-surface-pill);
-  color: var(--color-ink);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  padding: var(--space-1) var(--space-3);
-}
+  .stat-bubble {
+    border-radius: var(--radius-inner);
+    background-image: linear-gradient(135deg, var(--color-stat-bubble-from), var(--color-stat-bubble-to));
+    box-shadow: var(--shadow-float);
+    padding: var(--space-2) var(--space-3);
+  }
 
-.tinted-card {
-  border-radius: var(--radius-card);
-  padding: var(--space-4);
-  color: var(--color-ink);
-}
+  .stat-value {
+    font-size: var(--text-stat);
+    font-weight: var(--weight-light);
+    line-height: var(--leading-tight);
+  }
 
-.tint-warm-a { background-image: linear-gradient(135deg, var(--color-card-warm-a-from), var(--color-card-warm-a-to)); }
-.tint-cool   { background-image: linear-gradient(135deg, var(--color-card-cool-from), var(--color-card-cool-to)); }
-.tint-warm-b { background-image: linear-gradient(135deg, var(--color-card-warm-b-from), var(--color-card-warm-b-to)); }
-.tint-violet { background-image: linear-gradient(135deg, var(--color-card-violet-from), var(--color-card-violet-to)); }
+  .progress-track {
+    height: 10px;
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in srgb, var(--fill) 22%, transparent);
+    overflow: hidden;
+  }
 
-.stat-bubble {
-  border-radius: var(--radius-inner);
-  background-image: linear-gradient(135deg, var(--color-stat-bubble-from), var(--color-stat-bubble-to));
-  box-shadow: var(--shadow-float);
-  padding: var(--space-2) var(--space-3);
-}
+  .progress-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background-image: linear-gradient(90deg, var(--fill), color-mix(in srgb, var(--fill) 70%, var(--color-ink)));
+  }
 
-.stat-value {
-  font-size: var(--text-stat);
-  font-weight: var(--weight-light);
-  line-height: var(--leading-tight);
-}
+  .ranked-track {
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-track);
+    overflow: hidden;
+  }
 
-.progress-track {
-  height: 10px;
-  border-radius: var(--radius-pill);
-  background-color: color-mix(in srgb, var(--fill) 22%, transparent);
-  overflow: hidden;
-}
+  .ranked-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-ink);
+  }
 
-.progress-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background-image: linear-gradient(90deg, var(--fill), color-mix(in srgb, var(--fill) 70%, var(--color-ink)));
-}
+  .rail {
+    border-radius: var(--radius-pill);
+    padding: var(--space-2);
+  }
 
-.ranked-track {
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-track);
-  overflow: hidden;
-}
+  .row {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: var(--space-3);
+    border-radius: var(--radius-inner);
+    padding: var(--space-3);
+    transition: background-color var(--motion-fast) var(--ease-standard);
+  }
 
-.ranked-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-ink);
-}
+  .lesson-panel {
+    border-radius: var(--radius-inner);
+    background-image: linear-gradient(135deg, var(--color-lesson-panel-from), var(--color-lesson-panel-to));
+  }
 
-.rail {
-  border-radius: var(--radius-pill);
-  padding: var(--space-2);
-}
+  .cjk {
+    line-height: var(--leading-cjk);
+  }
 
-.row {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--space-3);
-  border-radius: var(--radius-inner);
-  padding: var(--space-3);
-  transition: background-color var(--motion-fast) var(--ease-standard);
-}
+  .cjk-zh {
+    font-family: var(--font-cjk-zh);
+    line-height: var(--leading-cjk);
+  }
 
-.lesson-panel {
-  border-radius: var(--radius-inner);
-  background-image: linear-gradient(135deg, var(--color-lesson-panel-from), var(--color-lesson-panel-to));
-}
+  .cjk-ja {
+    font-family: var(--font-cjk-ja);
+    line-height: var(--leading-cjk);
+  }
 
-.cjk {
-  line-height: var(--leading-cjk);
-}
+  .cjk-ko {
+    font-family: var(--font-cjk-ko);
+    line-height: var(--leading-cjk);
+  }
 
-.cjk-zh {
-  font-family: var(--font-cjk-zh);
-  line-height: var(--leading-cjk);
-}
-
-.cjk-ja {
-  font-family: var(--font-cjk-ja);
-  line-height: var(--leading-cjk);
-}
-
-.cjk-ko {
-  font-family: var(--font-cjk-ko);
-  line-height: var(--leading-cjk);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
