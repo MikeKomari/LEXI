@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppShell } from "@/components/shell/AppShell";
 import { InboxScreen } from "@/components/inbox/InboxScreen";
 
 export const metadata: Metadata = {
@@ -8,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function InboxPage() {
-  return (
-    <AppShell>
-      <InboxScreen />
-    </AppShell>
-  );
+  return <InboxScreen />;
 }

@@ -11,3 +11,10 @@ export const LANGUAGE_LABELS: Record<LanguageCode, { label: string; nativeLabel:
 export function isLanguageCode(value: unknown): value is LanguageCode {
   return typeof value === "string" && (SUPPORTED_LANGUAGES as readonly string[]).includes(value);
 }
+
+/** BCP 47 tags for `lang` attributes, so the browser picks the right glyphs and voice. */
+export const LANGUAGE_TAG: Record<LanguageCode, string> = {
+  zh: "zh-Hans",
+  ja: "ja",
+  ko: "ko",
+};

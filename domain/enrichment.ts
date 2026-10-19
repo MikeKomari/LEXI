@@ -77,8 +77,16 @@ export const ENRICHMENT_RESPONSE_SHAPE = `{
  * word list more reliably than a serialised payload, and pasting JSON into a
  * chat box is awkward. Only the response is JSON, because that has to parse.
  */
-export function buildPromptText(items: readonly EnrichmentPromptItem[]): string {
+export function buildPromptText(
+  items: readonly EnrichmentPromptItem[],
+  knownWords: readonly string[] = [],
+): string {
   const types = RELATIONSHIP_TYPE_NAMES.join(", ");
+  const batchWords = items.map((item) => item.sourceText);
+  const knownSection =
+    knownWords.length > 0
+      ? `\nWORDS I ALREADY HAVE\nLink to these whenever a relationship genuinely applies. Write targetWrittenForm exactly as it appears here.\n${knownWords.join("、")}\n`
+      : "";
 
   const wordList = items
     .map((item, index) => {
@@ -122,9 +130,14 @@ REQUIRED FOR EVERY WORD
      notes         optional
 
 4. relationships
-   Typed links to other words, only where they are genuinely useful. Use only these types:
+   Typed links from this word to other Chinese words. These build my word map automatically, so give two to five for every word where real ones exist. Use only these types:
      ${types}
-   Each relationship needs a type and a targetWrittenForm. The target does not have to be one of the words I listed.
+   Each relationship needs a type and a targetWrittenForm, written in simplified Chinese. Also give targetReading (pinyin with tone marks) and targetMeaning (English).
+   Best targets, in this order:
+     a. other words in this batch (${batchWords.join("、")})
+     b. words I already have, listed below
+     c. common words that a learner would meet alongside this one
+   Prefer synonym, antonym, contrast (easily confused words) and compound over the loose "related" type.
 
 5. uncertain
    A list of anything you were not sure about.
@@ -137,6 +150,7 @@ RULES
 - Keep every id exactly as I wrote it. Do not renumber, shorten or reorder them.
 - Do not add words I did not ask for.
 
+${knownSection}
 WORDS TO ENRICH (${items.length})
 
 ${wordList}

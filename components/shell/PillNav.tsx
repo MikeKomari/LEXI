@@ -5,12 +5,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId } from "react";
 
-export const NAV_ITEMS = [
+/*
+ * `mobileOnly` items cover screens that are otherwise reached from the icon
+ * rail, which is hidden below the md breakpoint.
+ */
+export const NAV_ITEMS: readonly { href: string; label: string; mobileOnly?: boolean }[] = [
   { href: "/", label: "Dashboard" },
   { href: "/inbox", label: "Inbox" },
+  { href: "/enrich", label: "Enrich", mobileOnly: true },
   { href: "/vocabulary", label: "Vocabulary" },
+  { href: "/relationships", label: "Links", mobileOnly: true },
   { href: "/review", label: "Review" },
-] as const;
+];
 
 export function PillNav() {
   const pathname = usePathname();
@@ -26,7 +32,7 @@ export function PillNav() {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-            className="relative"
+            className={`relative shrink-0 ${item.mobileOnly ? "md:hidden" : ""}`}
           >
             {isActive && (
               <motion.span

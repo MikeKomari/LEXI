@@ -1,13 +1,14 @@
 import type { LexiDatabase } from "./repositories";
-import type { Concept, Example, LanguageEntry, ReviewState } from "@/domain/entities";
+import type { Concept, Example, LanguageEntry, ReviewLogEntry, ReviewState } from "@/domain/entities";
 import type { EntityId } from "@/domain/ids";
-import type { LanguageCode } from "@/domain/language";
-import { nowIso } from "@/domain/ids";
+import { SUPPORTED_LANGUAGES, type LanguageCode } from "@/domain/language";
+import { createId, nowIso } from "@/domain/ids";
 import {
   newReviewState,
   scheduleReview,
   type ReviewRating,
 } from "@/domain/review";
+import type { IdSource } from "./capture";
 
 export type Clock = () => Date;
 
@@ -16,6 +17,8 @@ export type ReviewQueueItem = {
   concept: Concept;
   reviewState: ReviewState;
   examples: readonly Example[];
+  /** The concept's other live entries, so the back of a card can show all three languages. */
+  siblings: readonly LanguageEntry[];
 };
 
 export type LanguageReviewStats = {
@@ -26,70 +29,87 @@ export type LanguageReviewStats = {
   mastered: number;
 };
 
+export type ReviewQueueFilter = {
+  language?: LanguageCode | "all";
+  /** Include cards that are not due yet. Off by default: a session is what is due now. */
+  includeNotDue?: boolean;
+};
+
+// Chinese is the main language, so when two cards are equally due it comes first.
+const LANGUAGE_PRIORITY: Record<LanguageCode, number> = { zh: 0, ja: 1, ko: 2 };
+
 export async function listReviewQueue(
   db: LexiDatabase,
-  filter: { language?: LanguageCode | "all" } = {},
+  filter: ReviewQueueFilter = {},
   options: { clock?: Clock } = {},
 ): Promise<ReviewQueueItem[]> {
   const at = nowIso(options.clock);
 
-  return db.run(async (stores) => {
-    const concepts = await stores.concepts.all();
-    const entries = await stores.languageEntries.all();
-    const examples = await stores.examples.all();
-    const reviewStates = await stores.reviewStates.all();
+  return db.read(async (stores) => {
+    const [concepts, entries, examples, reviewStates] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.examples.all(),
+      stores.reviewStates.all(),
+    ]);
 
-    const conceptById = new Map<EntityId, Concept>();
-    for (const concept of concepts) {
-      if (concept.archivedAt === undefined) {
-        conceptById.set(concept.id, concept);
-      }
-    }
-
-    const stateByEntry = new Map<EntityId, ReviewState>();
-    for (const state of reviewStates) {
-      stateByEntry.set(state.languageEntryId, state);
-    }
+    const conceptById = new Map<EntityId, Concept>(concepts.map((concept) => [concept.id, concept]));
+    const stateByEntry = new Map<EntityId, ReviewState>(
+      reviewStates.map((state) => [state.languageEntryId, state]),
+    );
 
     const examplesByEntry = new Map<EntityId, Example[]>();
-    for (const ex of examples) {
-      if (ex.archivedAt === undefined) {
-        const list = examplesByEntry.get(ex.languageEntryId) ?? [];
-        list.push(ex);
-        examplesByEntry.set(ex.languageEntryId, list);
-      }
+    for (const example of examples) {
+      const list = examplesByEntry.get(example.languageEntryId) ?? [];
+      list.push(example);
+      examplesByEntry.set(example.languageEntryId, list);
+    }
+    for (const list of examplesByEntry.values()) list.sort((a, b) => a.position - b.position);
+
+    const entriesByConcept = new Map<EntityId, LanguageEntry[]>();
+    for (const entry of entries) {
+      const list = entriesByConcept.get(entry.conceptId) ?? [];
+      list.push(entry);
+      entriesByConcept.set(entry.conceptId, list);
     }
 
     const activeLanguage = filter.language ?? "all";
     const items: ReviewQueueItem[] = [];
 
     for (const entry of entries) {
-      if (entry.archivedAt !== undefined) continue;
       if (activeLanguage !== "all" && entry.language !== activeLanguage) continue;
 
       const concept = conceptById.get(entry.conceptId);
       if (!concept) continue;
 
-      let state = stateByEntry.get(entry.id);
-      if (!state) {
-        state = newReviewState(entry.id, at);
-      }
+      const state = stateByEntry.get(entry.id) ?? newReviewState(entry.id, at);
+      if (!filter.includeNotDue && state.dueAt > at) continue;
 
       items.push({
         entry,
         concept,
         reviewState: state,
         examples: examplesByEntry.get(entry.id) ?? [],
+        siblings: (entriesByConcept.get(entry.conceptId) ?? [])
+          .filter((sibling) => sibling.id !== entry.id)
+          .sort((a, b) => LANGUAGE_PRIORITY[a.language] - LANGUAGE_PRIORITY[b.language]),
       });
     }
 
-    // Sort queue: items due now first, then by repetitions (newest first)
+    /*
+     * Cards already in rotation come before brand-new ones, so a backlog of new
+     * words never pushes reviews you owe past their date. Within each group the
+     * most overdue card goes first, then Chinese before Japanese before Korean.
+     */
     return items.sort((a, b) => {
-      const aDue = a.reviewState.dueAt <= at ? 0 : 1;
-      const bDue = b.reviewState.dueAt <= at ? 0 : 1;
-      if (aDue !== bDue) return aDue - bDue;
+      const aNew = a.reviewState.lastReviewedAt === null ? 1 : 0;
+      const bNew = b.reviewState.lastReviewedAt === null ? 1 : 0;
+      if (aNew !== bNew) return aNew - bNew;
 
-      return a.reviewState.dueAt.localeCompare(b.reviewState.dueAt);
+      const byDue = a.reviewState.dueAt.localeCompare(b.reviewState.dueAt);
+      if (byDue !== 0) return byDue;
+
+      return LANGUAGE_PRIORITY[a.entry.language] - LANGUAGE_PRIORITY[b.entry.language];
     });
   });
 }
@@ -98,16 +118,30 @@ export async function recordReviewRating(
   db: LexiDatabase,
   languageEntryId: EntityId,
   rating: ReviewRating,
-  options: { clock?: Clock } = {},
+  options: { clock?: Clock; idSource?: IdSource } = {},
 ): Promise<ReviewState> {
   const at = nowIso(options.clock);
 
   return db.run(async (stores) => {
-    const existing = await stores.reviewStates.find(languageEntryId);
+    const [existing, entry] = await Promise.all([
+      stores.reviewStates.find(languageEntryId),
+      stores.languageEntries.find(languageEntryId),
+    ]);
     const current = existing ?? newReviewState(languageEntryId, at);
 
     const updated = scheduleReview(current, rating, at);
     await stores.reviewStates.put(updated);
+
+    if (entry) {
+      await stores.reviewLog.add({
+        id: createId("reviewLog", options.idSource),
+        languageEntryId,
+        language: entry.language,
+        rating,
+        reviewedAt: at,
+      });
+    }
+
     return updated;
   });
 }
@@ -118,14 +152,17 @@ export async function reviewOverviewStats(
 ): Promise<Record<LanguageCode, LanguageReviewStats>> {
   const at = nowIso(options.clock);
 
-  return db.run(async (stores) => {
-    const entries = await stores.languageEntries.all();
-    const reviewStates = await stores.reviewStates.all();
+  return db.read(async (stores) => {
+    const [concepts, entries, reviewStates] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.reviewStates.all(),
+    ]);
 
-    const stateByEntry = new Map<EntityId, ReviewState>();
-    for (const state of reviewStates) {
-      stateByEntry.set(state.languageEntryId, state);
-    }
+    const liveConcepts = new Set(concepts.map((concept) => concept.id));
+    const stateByEntry = new Map<EntityId, ReviewState>(
+      reviewStates.map((state) => [state.languageEntryId, state]),
+    );
 
     const result: Record<LanguageCode, LanguageReviewStats> = {
       zh: { language: "zh", total: 0, due: 0, learning: 0, mastered: 0 },
@@ -134,9 +171,8 @@ export async function reviewOverviewStats(
     };
 
     for (const entry of entries) {
-      if (entry.archivedAt !== undefined) continue;
+      if (!liveConcepts.has(entry.conceptId)) continue;
       const stats = result[entry.language];
-      if (!stats) continue;
 
       stats.total += 1;
       const state = stateByEntry.get(entry.id);
@@ -151,4 +187,51 @@ export async function reviewOverviewStats(
 
     return result;
   });
+}
+
+export type ActivityDay = {
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string;
+  counts: Record<LanguageCode, number>;
+};
+
+export function localDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Ratings per local day for the last `days` days, today last. Days with no reviews are zero. */
+export function bucketReviewLog(
+  log: readonly ReviewLogEntry[],
+  days: number,
+  today: Date,
+): ActivityDay[] {
+  const buckets: ActivityDay[] = [];
+  const index = new Map<string, ActivityDay>();
+
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+    const bucket: ActivityDay = { date: localDateKey(day), counts: { zh: 0, ja: 0, ko: 0 } };
+    buckets.push(bucket);
+    index.set(bucket.date, bucket);
+  }
+
+  for (const row of log) {
+    const bucket = index.get(localDateKey(new Date(row.reviewedAt)));
+    if (bucket && SUPPORTED_LANGUAGES.includes(row.language)) bucket.counts[row.language] += 1;
+  }
+
+  return buckets;
+}
+
+export async function reviewActivity(
+  db: LexiDatabase,
+  days: number,
+  options: { clock?: Clock } = {},
+): Promise<ActivityDay[]> {
+  const today = (options.clock ?? (() => new Date()))();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+  const log = await db.read((stores) => stores.reviewLog.since(start.toISOString()));
+  return bucketReviewLog(log, days, today);
 }

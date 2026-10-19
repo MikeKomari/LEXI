@@ -7,6 +7,7 @@ import {
   type LexiStores,
   type ListMembershipRepository,
   type OpenOptions,
+  type ReviewLogRepository,
   type ReviewStateRepository,
 } from "@/application/repositories";
 import type {
@@ -18,6 +19,7 @@ import type {
   List,
   ListMembership,
   Relationship,
+  ReviewLogEntry,
   ReviewState,
 } from "@/domain/entities";
 import type { EntityId, IsoTimestamp } from "@/domain/ids";
@@ -40,7 +42,16 @@ function transactionDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-function openDatabase(name: string, factory: IDBFactory): Promise<IDBDatabase> {
+/*
+ * Requests on one transaction run in the order they were made, so a batch can
+ * be queued in one go and awaited together instead of one round trip at a time.
+ */
+async function putAll<T>(store: IDBObjectStore, rows: readonly T[]): Promise<T[]> {
+  await Promise.all(rows.map((row) => request(store.put(row))));
+  return [...rows];
+}
+
+function openDatabase(name: string, factory: IDBFactory, onBlocked?: () => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const open = factory.open(name, DATABASE_VERSION);
 
@@ -57,7 +68,9 @@ function openDatabase(name: string, factory: IDBFactory): Promise<IDBDatabase> {
 
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error ?? new Error("Could not open the database"));
-    open.onblocked = () => reject(new Error("Database upgrade is blocked by another connection"));
+    // Blocked is not failure: a tab on an older build still holds the database.
+    // The open stays queued and succeeds once that tab closes, so wait for it.
+    open.onblocked = () => onBlocked?.();
   });
 }
 
@@ -89,10 +102,7 @@ function entityRepository<T extends Archivable>(store: IDBObjectStore): EntityRe
     },
 
     async putMany(entities) {
-      for (const entity of entities) {
-        await request(store.put(entity));
-      }
-      return [...entities];
+      return putAll(store, entities);
     },
 
     async archive(id, at) {
@@ -118,6 +128,26 @@ function entityRepository<T extends Archivable>(store: IDBObjectStore): EntityRe
       }
       return keep(await readAll(), options).length;
     },
+
+    async where(index, key) {
+      return request<T[]>(store.index(index).getAll(key) as IDBRequest<T[]>);
+    },
+  };
+}
+
+function reviewLogRepository(store: IDBObjectStore): ReviewLogRepository {
+  return {
+    async add(entry) {
+      await request(store.put(entry));
+      return entry;
+    },
+
+    async since(from) {
+      const range = IDBKeyRange.lowerBound(from);
+      return request<ReviewLogEntry[]>(
+        store.index("byReviewedAt").getAll(range) as IDBRequest<ReviewLogEntry[]>,
+      );
+    },
   };
 }
 
@@ -132,12 +162,8 @@ function reviewStateRepository(store: IDBObjectStore): ReviewStateRepository {
     },
 
     async forEntries(languageEntryIds) {
-      const states: ReviewState[] = [];
-      for (const id of languageEntryIds) {
-        const state = await readOne<ReviewState>(store, id);
-        if (state) states.push(state);
-      }
-      return states;
+      const found = await Promise.all(languageEntryIds.map((id) => readOne<ReviewState>(store, id)));
+      return found.filter((state): state is ReviewState => state !== undefined);
     },
 
     async put(state) {
@@ -146,10 +172,7 @@ function reviewStateRepository(store: IDBObjectStore): ReviewStateRepository {
     },
 
     async putMany(states) {
-      for (const state of states) {
-        await request(store.put(state));
-      }
-      return [...states];
+      return putAll(store, states);
     },
 
     async remove(languageEntryId) {
@@ -172,10 +195,7 @@ function listMembershipRepository(store: IDBObjectStore): ListMembershipReposito
     },
 
     async putMany(memberships) {
-      for (const membership of memberships) {
-        await request(store.put(membership));
-      }
-      return [...memberships];
+      return putAll(store, memberships);
     },
 
     async remove(listId, targetId) {
@@ -200,10 +220,7 @@ function legacyFieldSetRepository(store: IDBObjectStore): LegacyFieldSetReposito
     },
 
     async putMany(fieldSets) {
-      for (const fieldSet of fieldSets) {
-        await request(store.put(fieldSet));
-      }
-      return [...fieldSets];
+      return putAll(store, fieldSets);
     },
   };
 }
@@ -219,6 +236,7 @@ function buildStores(tx: IDBTransaction): LexiStores {
     reviewStates: reviewStateRepository(tx.objectStore("reviewStates")),
     listMemberships: listMembershipRepository(tx.objectStore("listMemberships")),
     legacyFieldSets: legacyFieldSetRepository(tx.objectStore("legacyFieldSets")),
+    reviewLog: reviewLogRepository(tx.objectStore("reviewLog")),
   };
 }
 
@@ -230,28 +248,46 @@ export async function openLexiDatabase(options: OpenOptions = {}): Promise<LexiD
     throw new Error("IndexedDB is not available. Pass a factory, or run in a browser.");
   }
 
-  const db = await openDatabase(name, factory);
+  const db = await openDatabase(name, factory, options.onBlocked);
   const storeNames = [...STORE_NAMES];
 
-  return {
-    async run(work) {
-      const tx = db.transaction(storeNames, "readwrite");
-      const done = transactionDone(tx);
-      const stores = buildStores(tx);
+  /*
+   * Another tab running a newer build asks to upgrade the schema. Holding this
+   * connection open would block that upgrade forever, so let it go; this tab
+   * then needs a reload, which the next failed transaction will surface.
+   */
+  db.onversionchange = () => db.close();
 
+  async function transact<T>(
+    mode: IDBTransactionMode,
+    work: (stores: LexiStores) => Promise<T>,
+  ): Promise<T> {
+    const tx = db.transaction(storeNames, mode);
+    const done = transactionDone(tx);
+    const stores = buildStores(tx);
+
+    try {
+      const result = await work(stores);
+      await done;
+      return result;
+    } catch (error) {
+      done.catch(() => undefined);
       try {
-        const result = await work(stores);
-        await done;
-        return result;
-      } catch (error) {
-        done.catch(() => undefined);
-        try {
-          tx.abort();
-        } catch {
-          // The transaction already finished; nothing to roll back.
-        }
-        throw error;
+        tx.abort();
+      } catch {
+        // The transaction already finished; nothing to roll back.
       }
+      throw error;
+    }
+  }
+
+  return {
+    run(work) {
+      return transact("readwrite", work);
+    },
+
+    read(work) {
+      return transact("readonly", work);
     },
 
     async clear() {

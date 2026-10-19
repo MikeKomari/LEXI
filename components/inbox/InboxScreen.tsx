@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { CaptureRow } from "./CaptureRow";
 import { useCaptureInbox } from "./useCaptureInbox";
-import { CAPTURE_EVENT } from "../shell/AppShell";
+import { onFocusRequest } from "@/lib/focus-request";
 import { buildEnrichmentPrompt } from "@/application/enrichment";
 import { formatEnrichmentIssues } from "@/domain/enrichment";
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
@@ -42,21 +42,19 @@ export function InboxScreen() {
   const [promptText, setPromptText] = useState<string | null>(null);
   const [promptMessage, setPromptMessage] = useState<string | null>(null);
   const [promptIssues, setPromptIssues] = useState<readonly string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
-  useEffect(() => {
-    function focusComposer() {
-      composerRef.current?.focus();
-    }
-    window.addEventListener(CAPTURE_EVENT, focusComposer);
-    return () => window.removeEventListener(CAPTURE_EVENT, focusComposer);
-  }, []);
+  useEffect(() => onFocusRequest("capture", () => composerRef.current?.focus()), []);
+
+  const lines = draft
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 
   async function submitCapture() {
-    const lines = draft
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
-    if (lines.length === 0) return;
+    // A ref, not state: a double click lands before React re-renders.
+    if (savingRef.current || lines.length === 0) return;
 
     const parsedTags = tags
       .split(",")
@@ -72,7 +70,12 @@ export function InboxScreen() {
     const firstDraft = drafts[0];
     if (!firstDraft) return;
 
-    const saved = drafts.length === 1 ? await inbox.add(firstDraft) : await inbox.addMany(drafts);
+    savingRef.current = true;
+    setSaving(true);
+    const saved = await (drafts.length === 1 ? inbox.add(firstDraft) : inbox.addMany(drafts)).finally(() => {
+      savingRef.current = false;
+      setSaving(false);
+    });
     if (saved) {
       setDraft("");
       setNotes("");
@@ -90,6 +93,16 @@ export function InboxScreen() {
       tags: item.tags.join(", "),
     });
   }, []);
+
+  function onEditKeyDown(event: React.KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setEditingId(null);
+    } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void saveEditing();
+    }
+  }
 
   async function saveEditing() {
     if (!editingId) return;
@@ -135,7 +148,8 @@ export function InboxScreen() {
 
       {inbox.dbError && (
         <p className="rounded-[var(--radius-inner)] bg-[var(--color-icon-tile-warm)] p-[var(--space-3)] text-[length:var(--text-label)]">
-          {inbox.dbError} Nothing you capture will be kept.
+          {inbox.dbError}
+          {inbox.dbStatus === "error" && " Nothing you capture will be kept."}
         </p>
       )}
 
@@ -147,8 +161,17 @@ export function InboxScreen() {
           <textarea
             id="capture-text"
             ref={composerRef}
+            lang="zh-Hans"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter makes a new line (one word per line); Ctrl or Cmd + Enter saves.
+              // isComposing keeps an IME's own Enter from submitting half a word.
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void submitCapture();
+              }
+            }}
             rows={3}
             placeholder={"空调\n冰箱\n洗衣机"}
             aria-invalid={inbox.issues.length > 0}
@@ -195,18 +218,18 @@ export function InboxScreen() {
             </ul>
           )}
 
-          {(() => {
-            const linesCount = draft
-              .split(/\r?\n/)
-              .map((l) => l.trim())
-              .filter((l) => l.length > 0).length;
-            return (
-              <button type="button" onClick={submitCapture} className="pill pill-ink h-9 self-start">
-                {linesCount > 1 ? `Add ${linesCount} items to inbox` : "Add to inbox"}
-                <Icon name="plus" size={16} />
-              </button>
-            );
-          })()}
+          <div className="flex flex-wrap items-center gap-[var(--space-3)]">
+            <button
+              type="button"
+              onClick={() => void submitCapture()}
+              disabled={saving || lines.length === 0 || !inbox.db}
+              className="pill pill-ink h-9"
+            >
+              {lines.length > 1 ? `Add ${lines.length} items to inbox` : "Add to inbox"}
+              <Icon name="plus" size={16} />
+            </button>
+            <span className="card-sub hidden md:inline">Ctrl or ⌘ + Enter</span>
+          </div>
         </div>
       </Card>
 
@@ -255,6 +278,7 @@ export function InboxScreen() {
               editingId === item.id ? (
                 <li
                   key={item.id}
+                  onKeyDown={onEditKeyDown}
                   className="flex flex-col gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]"
                 >
                   <label className="sr-only" htmlFor={`edit-text-${item.id}`}>
@@ -262,6 +286,8 @@ export function InboxScreen() {
                   </label>
                   <input
                     id={`edit-text-${item.id}`}
+                    lang="zh-Hans"
+                    autoFocus
                     value={editDraft.sourceText}
                     onChange={(event) =>
                       setEditDraft({ ...editDraft, sourceText: event.target.value })
@@ -321,10 +347,16 @@ export function InboxScreen() {
               : `${inbox.selectedCount} selected.`}
           </p>
           <div className="flex flex-wrap gap-[var(--space-2)]">
-            {inbox.selectedCount > 0 && (
+            {inbox.selectedCount > 0 ? (
               <button type="button" onClick={inbox.clearSelection} className="pill h-9">
                 Clear selection
               </button>
+            ) : (
+              inbox.items.some((item) => item.archivedAt === undefined) && (
+                <button type="button" onClick={inbox.selectAllVisible} className="pill h-9">
+                  Select all shown
+                </button>
+              )
             )}
             <button
               type="button"

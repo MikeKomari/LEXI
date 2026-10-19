@@ -560,3 +560,125 @@ describe("applying a response", () => {
     expect(await db.run((stores) => stores.relationships.all())).toHaveLength(0);
   });
 });
+
+describe("linking across batches", () => {
+  async function enrich(text: string, result: Record<string, unknown>) {
+    const [capture] = await seedCaptures([text]);
+    const id = capture!.id;
+    const parsed = parseEnrichmentResponse(
+      { format: ENRICHMENT_FORMAT, schemaVersion: ENRICHMENT_VERSION, results: [{ captureId: id, ...result }] },
+      new Set([id]),
+    );
+    if (!parsed.ok) throw new Error(parsed.issues.map((entry) => entry.message).join("; "));
+    const applied = await applyEnrichment(db, parsed.value, { clock: CLOCK, idSource: ids });
+    if (!applied.ok) throw new Error(applied.issues.map((entry) => entry.message).join("; "));
+    return applied.value;
+  }
+
+  it("turns an earlier link target into the real concept once that word is enriched", async () => {
+    await enrich("空调", {
+      label: "air conditioner",
+      entries: [{ language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" }],
+      relationships: [{ type: "related", targetWrittenForm: "空气" }],
+    });
+
+    const second = await enrich("空气", {
+      label: "air",
+      entries: [{ language: "zh", writtenForm: "空气", reading: "kōngqì", meaning: "air" }],
+    });
+    expect(second.concepts).toBe(0);
+
+    const concepts = await db.run((stores) => stores.concepts.all());
+    expect(concepts.map((concept) => concept.label).sort()).toEqual(["air", "air conditioner"]);
+
+    const [relationship] = await db.run((stores) => stores.relationships.all());
+    const air = concepts.find((concept) => concept.label === "air");
+    expect(relationship?.targetConceptId).toBe(air?.id);
+  });
+
+  it("does not add a second entry in a language the concept already has", async () => {
+    const entries = [{ language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" }];
+    await enrich("空调", { label: "air conditioner", entries });
+    const again = await enrich("空调", {
+      label: "air conditioner",
+      entries,
+      examples: [{ language: "zh", text: "空调开着。", translation: "The AC is on." }],
+    });
+
+    expect(again.entries).toBe(0);
+    expect(again.reviewStates).toBe(0);
+    expect(again.examples).toBe(1);
+    expect(await db.run((stores) => stores.languageEntries.all())).toHaveLength(1);
+  });
+
+  it("lists the words already stored so the AI can link to them", async () => {
+    await enrich("空调", {
+      label: "air conditioner",
+      entries: [{ language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" }],
+    });
+    const [fresh] = await seedCaptures(["冰箱"]);
+    const prompt = await buildEnrichmentPrompt(db, [fresh!.id]);
+    expect(prompt.ok).toBe(true);
+    if (!prompt.ok) return;
+    expect(prompt.value.text).toContain("WORDS I ALREADY HAVE");
+    expect(prompt.value.text).toContain("空调");
+  });
+});
+
+describe("matching words to concepts", () => {
+  async function enrich(text: string, result: Record<string, unknown>) {
+    const [capture] = await seedCaptures([text]);
+    const id = capture!.id;
+    const parsed = parseEnrichmentResponse(
+      { format: ENRICHMENT_FORMAT, schemaVersion: ENRICHMENT_VERSION, results: [{ captureId: id, ...result }] },
+      new Set([id]),
+    );
+    if (!parsed.ok) throw new Error(parsed.issues.map((entry) => entry.message).join("; "));
+    const applied = await applyEnrichment(db, parsed.value, { clock: CLOCK, idSource: ids });
+    if (!applied.ok) throw new Error(applied.issues.map((entry) => entry.message).join("; "));
+    return applied.value;
+  }
+
+  it("keeps two synonyms that share an English label apart", async () => {
+    await enrich("知道", {
+      label: "to know",
+      entries: [{ language: "zh", writtenForm: "知道", reading: "zhīdào", meaning: "to know" }],
+    });
+    const second = await enrich("认识", {
+      label: "to know",
+      entries: [{ language: "zh", writtenForm: "认识", reading: "rènshi", meaning: "to know (a person)" }],
+    });
+
+    expect(second.entries).toBe(1);
+    const forms = (await db.run((stores) => stores.languageEntries.all())).map((entry) => entry.writtenForm);
+    expect(forms.sort()).toEqual(["知道", "认识"].sort());
+    expect(await db.run((stores) => stores.concepts.all())).toHaveLength(2);
+  });
+
+  it("does not match a Japanese form against a different Chinese word", async () => {
+    await enrich("丈夫", {
+      label: "husband",
+      entries: [{ language: "zh", writtenForm: "丈夫", reading: "zhàngfu", meaning: "husband" }],
+    });
+    await enrich("结实", {
+      label: "sturdy",
+      entries: [
+        { language: "zh", writtenForm: "结实", reading: "jiēshi", meaning: "sturdy" },
+        { language: "ja", writtenForm: "丈夫", reading: "じょうぶ", meaning: "sturdy" },
+      ],
+    });
+
+    const concepts = await db.run((stores) => stores.concepts.all());
+    const sturdy = concepts.find((concept) => concept.label === "sturdy");
+    const entries = await db.run((stores) => stores.languageEntries.all());
+    expect(entries.filter((entry) => entry.conceptId === sturdy?.id).map((entry) => entry.language).sort()).toEqual(["ja", "zh"]);
+  });
+
+  it("numbers examples after the ones already stored", async () => {
+    const entries = [{ language: "zh", writtenForm: "空调", reading: "kōngtiáo", meaning: "air conditioner" }];
+    await enrich("空调", { label: "air conditioner", entries, examples: [{ language: "zh", text: "一" }, { language: "zh", text: "二" }] });
+    await enrich("空调", { label: "air conditioner", entries, examples: [{ language: "zh", text: "三" }] });
+    const positions = (await db.run((stores) => stores.examples.all())).map((example) => example.position).sort();
+    expect(positions).toEqual([0, 1, 2]);
+  });
+});

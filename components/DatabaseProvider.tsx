@@ -5,13 +5,22 @@ import type { LexiDatabase } from "@/application/repositories";
 import { openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
 export type DatabaseState =
-  | { status: "opening"; db: null; error: null }
+  | { status: "opening"; db: null; error: null | string }
   | { status: "ready"; db: LexiDatabase; error: null }
   | { status: "error"; db: null; error: string };
 
 const INITIAL: DatabaseState = { status: "opening", db: null, error: null };
 
 const DatabaseContext = createContext<DatabaseState>(INITIAL);
+
+/*
+ * Increments after every committed write, here or in another tab. Screens list
+ * it as a load dependency, so the dashboard, the header and any open screen
+ * stay current without each one knowing who else changed what.
+ */
+const DataVersionContext = createContext(0);
+
+const CHANNEL_NAME = "lexi-data";
 
 type DatabaseProviderProps = {
   children: React.ReactNode;
@@ -20,19 +29,43 @@ type DatabaseProviderProps = {
 
 export function DatabaseProvider({ children, databaseName }: DatabaseProviderProps) {
   const [state, setState] = useState<DatabaseState>(INITIAL);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     let opened: LexiDatabase | null = null;
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL_NAME);
+    const bump = () => setVersion((current) => current + 1);
+    channel?.addEventListener("message", bump);
 
-    openLexiDatabase(databaseName ? { name: databaseName } : {})
+    const onBlocked = () => {
+      if (!cancelled) {
+        setState({
+          status: "opening",
+          db: null,
+          error: "LEXI is updating its local database. Close any other LEXI tabs to finish.",
+        });
+      }
+    };
+
+    openLexiDatabase({ ...(databaseName ? { name: databaseName } : {}), onBlocked })
       .then((database) => {
         if (cancelled) {
           database.close();
           return;
         }
         opened = database;
-        setState({ status: "ready", db: database, error: null });
+
+        const notifying: LexiDatabase = {
+          ...database,
+          async run(work) {
+            const result = await database.run(work);
+            bump();
+            channel?.postMessage("changed");
+            return result;
+          },
+        };
+        setState({ status: "ready", db: notifying, error: null });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -48,13 +81,22 @@ export function DatabaseProvider({ children, databaseName }: DatabaseProviderPro
 
     return () => {
       cancelled = true;
+      channel?.close();
       opened?.close();
     };
-  }, []);
+  }, [databaseName]);
 
-  return <DatabaseContext.Provider value={state}>{children}</DatabaseContext.Provider>;
+  return (
+    <DatabaseContext.Provider value={state}>
+      <DataVersionContext.Provider value={version}>{children}</DataVersionContext.Provider>
+    </DatabaseContext.Provider>
+  );
 }
 
 export function useLexiDatabase(): DatabaseState {
   return useContext(DatabaseContext);
+}
+
+export function useDataVersion(): number {
+  return useContext(DataVersionContext);
 }
