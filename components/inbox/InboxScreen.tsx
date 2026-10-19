@@ -223,7 +223,7 @@ export function InboxScreen() {
               type="button"
               onClick={() => void submitCapture()}
               disabled={saving || lines.length === 0 || !inbox.db}
-              className="pill pill-ink h-9"
+              className="pill pill-action h-9"
             >
               {lines.length > 1 ? `Add ${lines.length} items to inbox` : "Add to inbox"}
               <Icon name="plus" size={16} />
@@ -315,7 +315,7 @@ export function InboxScreen() {
                     className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
                   />
                   <div className="flex gap-[var(--space-2)]">
-                    <button type="button" onClick={saveEditing} className="pill pill-ink h-8">
+                    <button type="button" onClick={saveEditing} className="pill pill-action h-8">
                       Save
                       <Icon name="check" size={16} />
                     </button>
@@ -361,7 +361,7 @@ export function InboxScreen() {
             <button
               type="button"
               onClick={makePrompt}
-              className="pill pill-ink h-9"
+              className="pill pill-action h-9"
               disabled={inbox.selectedCount === 0}
               aria-disabled={inbox.selectedCount === 0}
             >

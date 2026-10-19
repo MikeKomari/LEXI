@@ -57,14 +57,14 @@ export function ThemeToggle() {
             onClick={() => choose(option)}
             className={`relative flex h-7 w-7 items-center justify-center rounded-[var(--radius-pill)] transition-colors duration-[var(--motion-fast)] ${
               isActive
-                ? "text-[var(--color-ink-on-dark)]"
+                ? "text-[var(--color-on-action)]"
                 : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
             }`}
           >
             {isActive && (
               <motion.span
                 layoutId={`${layoutId}-theme`}
-                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-ink)]"
+                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-action)]"
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               />
             )}

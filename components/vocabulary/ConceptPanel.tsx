@@ -275,7 +275,7 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
           </label>
           <input id="panel-tags" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} placeholder="home, hsk4" className={INPUT} />
           <div className="flex gap-[var(--space-2)]">
-            <button type="button" onClick={() => void saveConcept()} className="pill pill-ink h-8">
+            <button type="button" onClick={() => void saveConcept()} className="pill pill-action h-8">
               Save
             </button>
             <button type="button" onClick={() => setEditingConcept(false)} className="pill h-8">
@@ -352,7 +352,7 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
                     className={`${INPUT} bg-[var(--color-surface)]`}
                   />
                   <div className="flex gap-[var(--space-2)]">
-                    <button type="button" onClick={() => void saveEntry(entry)} className="pill pill-ink h-8">
+                    <button type="button" onClick={() => void saveEntry(entry)} className="pill pill-action h-8">
                       Save
                     </button>
                     <button type="button" onClick={() => setEditingEntryId(null)} className="pill h-8">
@@ -504,7 +504,7 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
               className={INPUT}
             />
             <div className="flex gap-[var(--space-2)]">
-              <button type="button" onClick={() => void saveExample()} className="pill pill-ink h-8">
+              <button type="button" onClick={() => void saveExample()} className="pill pill-action h-8">
                 Add example
               </button>
               <button type="button" onClick={() => setExampleDraft(null)} className="pill h-8">

@@ -60,7 +60,7 @@ export function SegmentedPills<T extends string>({
             whileTap={{ scale: 0.97 }}
             transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
             className={`pill relative overflow-hidden transition-colors duration-150 ${
-              isActive ? "!bg-transparent text-[var(--color-ink-on-dark)]" : "text-[var(--color-ink)]"
+              isActive ? "!bg-transparent text-[var(--color-on-action)]" : "text-[var(--color-ink)]"
             } ${
               size === "sm" ? "px-[var(--space-4)] py-[var(--space-1)]" : "px-[var(--space-5)] py-[var(--space-2)]"
             }`}
@@ -68,7 +68,7 @@ export function SegmentedPills<T extends string>({
             {isActive && (
               <motion.span
                 layoutId={`${groupId}-active`}
-                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-ink)]"
+                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-action)]"
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               />
             )}

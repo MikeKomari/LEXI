@@ -58,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/"
               aria-label="LEXI dashboard"
-              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-ink)] text-[var(--color-ink-on-dark)]"
+              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]"
             >
               <Icon name="logo" size={20} />
             </Link>
@@ -108,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         type="button"
         aria-label="New capture"
         onClick={() => goAndFocus("/inbox", "capture")}
-        className="fixed bottom-[var(--space-5)] right-[var(--space-5)] z-20 flex h-12 w-12 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-ink-on-dark)] shadow-[var(--shadow-float)] md:hidden"
+        className="fixed bottom-[var(--space-5)] right-[var(--space-5)] z-20 flex h-12 w-12 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-action)] text-[var(--color-on-action)] shadow-[var(--shadow-float)] md:hidden"
       >
         <Icon name="plus" size={24} />
       </button>

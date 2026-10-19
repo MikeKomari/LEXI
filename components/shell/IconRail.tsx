@@ -43,7 +43,7 @@ export function IconRail({ onCapture }: IconRailProps) {
             {isActive && (
               <motion.span
                 layoutId={`${groupId}-rail`}
-                className="absolute inset-0 z-0 rounded-[var(--radius-inner)] bg-[var(--color-ink)]"
+                className="absolute inset-0 z-0 rounded-[var(--radius-inner)] bg-[var(--color-action)]"
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               />
             )}
@@ -54,7 +54,7 @@ export function IconRail({ onCapture }: IconRailProps) {
               title={item.label}
               aria-current={isActive ? "page" : undefined}
               className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)] transition-colors duration-150 ${
-                isActive ? "text-[var(--color-ink-on-dark)]" : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
+                isActive ? "text-[var(--color-on-action)]" : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
               }`}
             >
               <Icon name={item.icon} size={20} />
@@ -72,7 +72,7 @@ export function IconRail({ onCapture }: IconRailProps) {
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-          className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-ink-on-dark)]"
+          className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-action)] text-[var(--color-on-action)]"
         >
           <Icon name="plus" size={20} />
         </motion.button>
