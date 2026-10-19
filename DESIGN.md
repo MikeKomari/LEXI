@@ -28,7 +28,7 @@ LEXI's design language. The values below are LEXI's own and live in `tokens.css`
 | `--color-surface-pill-muted` | Neutral tracks, muted pills | `#ebe5ec` |
 | `--color-ink` | Primary text (plum-black) | `#1e1424` |
 | `--color-ink-muted` | Secondary and helper text; 6.2:1 on the inset surface | `#605566` |
-| `--color-action` | Active tab and rail item, primary buttons, logo tile, ranked bars | `#46285a` (plum) |
+| `--color-action` | Active tab and rail item, primary buttons, logo tile, Next up action labels | `#46285a` (plum) |
 | `--color-on-action` | Text and icons on `--color-action` | `#ffffff` |
 | `--color-on-accent` | Text on a pastel accent fill (the Review tab's due count) | `#1e1424` |
 | `--color-track` | Neutral progress track | `#e2dbe3` |
@@ -41,23 +41,22 @@ LEXI's design language. The values below are LEXI's own and live in `tokens.css`
 | `--color-slot` | Empty slot or placeholder tile | `#fdd0dc` |
 | `--color-icon-tile-warm` | `again` rating, warning tiles | `#fdd2d6` |
 | `--color-success` | Completed-check badge tint | `#d5cbfa` |
-| `--color-card-warm-a-from` / `-to` | Card tint A (rose) | `#fff2f8` to `#fcc9d8` |
+| `--color-card-warm-a-from` / `-to` | Tint A (rose) — Next up icon tiles | `#fff2f8` to `#fcc9d8` |
 | `--color-card-cool-from` / `-to` | Card tint B (lilac) | `#ece6fd` to `#dcd2fb` |
 | `--color-card-warm-b-from` / `-to` | Card tint C (peach) | `#fff0ea` to `#fdd3c7` |
 | `--color-card-violet-from` / `-to` | Card tint D (mauve) | `#c3a5d6` to `#dcbde3` |
-| `--color-stat-bubble-from` / `-to` | Floating stat bubble on the review chart | `#fff0f6` to `#f3c1d2` |
 | `--color-lesson-panel-from` / `-to` | Tinted panel behind expanded sub-lists | `#ece6f8` to `#faf0f6` |
 | `--color-focus-ring` | Keyboard focus outline | `#7b3fa8` |
 | `--color-danger` | Destructive actions and errors | `#b4234a` |
 | `--shadow-card` | Soft window elevation | `0 8px 32px rgba(120, 100, 150, 0.12)` |
-| `--shadow-float` | Floating bubble, floating capture button | `0 12px 28px rgba(0, 0, 0, 0.18)` |
+| `--shadow-float` | Floating capture button (mobile) | `0 12px 28px rgba(0, 0, 0, 0.18)` |
 
 **Dark mode** applies under `[data-theme="dark"]`. Do **not** derive dark values by subtracting lightness: these pastels sit near 98% lightness, so a uniform reduction produces neon and breaks the §8 rule against saturated colours. Instead:
 
 - **Hue is preserved** for every accent and card gradient.
 - **Saturation is capped** (0.50–0.60 for fills) so accents stay soft.
 - **Lightness is set per role, not shifted uniformly:** accent fills land at 0.62–0.72; card gradients at 0.24–0.46.
-- **Near-white "soft" tokens invert.** `--color-accent-*-soft`, `--color-lesson-panel-*` and `--color-stat-bubble-*` are tracks and backdrops in light mode, so in dark mode they become near-dark tints, not darker pastels.
+- **Near-white "soft" tokens invert.** `--color-accent-*-soft` and `--color-lesson-panel-*` are tracks and backdrops in light mode, so in dark mode they become near-dark tints, not darker pastels.
 - **The action colour flips** to a pale lilac with dark plum text, so the active element is still the strongest contrast on screen.
 - Shadows darken (`--shadow-card` 0.12 → 0.40 alpha, `--shadow-float` 0.18 → 0.55) because elevation on a dark surface needs more opacity, not less.
 
@@ -89,7 +88,6 @@ LEXI's design language. The values below are LEXI's own and live in `tokens.css`
 | `--color-card-cool-from` / `-to` | `#ece6fd` / `#dcd2fb` | `#2b2e50` / `#2f336f` |
 | `--color-card-warm-b-from` / `-to` | `#fff0ea` / `#fdd3c7` | `#4f3028` / `#74402f` |
 | `--color-card-violet-from` / `-to` | `#c3a5d6` / `#dcbde3` | `#674374` / `#874f92` |
-| `--color-stat-bubble-from` / `-to` | `#fff0f6` / `#f3c1d2` | `#562e49` / `#9e4c69` |
 | `--color-lesson-panel-from` / `-to` | `#ece6f8` / `#faf0f6` | `#2a2a46` / `#543857` |
 | `--color-focus-ring` | `#7b3fa8` | `#d9b8ff` |
 
@@ -114,7 +112,7 @@ Size and weight are tokens too; components must not inline raw px values or weig
 | `--text-page-title` | Page title, dashboard greeting | `40px`, weight `--weight-regular`, tracking `-0.01em` |
 | `--text-stat` | Big figures — due counts, percentages | `30px`, weight `--weight-light` |
 | `--text-card-title` | Card title — "Review activity", "Next up" | `20px`, weight `--weight-medium` |
-| `--text-course-title` | Titled rows and tinted cards | `18px`, weight `--weight-medium`, `--leading-tight` |
+| `--text-course-title` | Titled rows | `18px`, weight `--weight-medium`, `--leading-tight` |
 | `--text-body` | Body copy and CJK entries | `14px`, weight `--weight-regular`, `--leading-normal` |
 | `--text-label` | Chips, buttons, tabs | `13px`, weight `--weight-medium` |
 | `--text-caption` | Helper line under titles | `12px`, weight `--weight-regular`, `--color-ink-muted` |
@@ -180,7 +178,7 @@ Breakpoints are not CSS custom properties (media queries cannot read them); keep
 
 - Roughly a **2/3 + 1/3 split**.
   - Left 2/3: **Review activity** chart on top; below it **Language coverage** and **Review debt** side by side.
-  - Right 1/3: **Next up**, a stack of tinted cards (Review, Enrich, Vocabulary, and "New here?" while the vocabulary is empty).
+  - Right 1/3: **Next up**, one list of steps (Review, Enrich, Vocabulary, and "New here?" while the vocabulary is empty).
 
 ### Responsive behavior
 
@@ -193,7 +191,7 @@ Breakpoints are not CSS custom properties (media queries cannot read them); keep
 - **Frosted surfaces:** the window and rail blur the backdrop; cards are translucent with a soft white inner highlight.
 - **Elevation is subtle:** soft, wide, low-opacity shadows only. Separation comes from surface tint, not outlines.
 - **Nested surfaces:** inset panels inside cards (progress bars sit on an inset panel in Language coverage).
-- **Floating elements:** the review chart's stat bubble and the mobile capture button sit above the surface with `--shadow-float`.
+- **Floating elements:** only the mobile capture button sits above the surface, with `--shadow-float`.
 
 ## 5. Components
 
@@ -219,20 +217,19 @@ Breakpoints are not CSS custom properties (media queries cannot read them); keep
 ### Review activity chart
 
 - One series per language — Chinese `--color-accent-lavender`, Japanese `--color-accent-pink`, Korean `--color-accent-pink-strong` — never a combined total (TSD §4.5). Minimal axes, no gridlines.
-- A **stat bubble** (gradient tint, big figure, small caption) shows today's reviews and due count.
+- A row of **figures** under the title shows reviewed today and due now: a big number in `stat-value`, its caption beside it.
 
 ### Progress row
 
 - Label left, value right, bar beneath. Track is a light inset pill; the fill is a pastel gradient pill.
 
-### Ranked row (Review debt)
+### Due ring (Review debt)
 
-- Language chip, label, thin plum bar on a neutral track, large percentage on the right. One row per language.
+- One ring per language, side by side. The arc is the language's chart colour mixed 70% toward the ink, on a `--color-track` ring; the native name sits inside. The percentage (display face) and "Chinese · 3 due" sit beneath. The ring is decorative; the text carries the figures.
 
-### Tinted card (Next up)
+### Step row (Next up)
 
-- Full-width, large radius, **tinted gradient** (rose, lilac, peach, mauve down the stack).
-- Title + one-line description; bottom row has a plum action pill with a trailing arrow on the left and a white count chip on the right.
+- One list, one link row per step. A rounded icon tile tinted with a card gradient (rose, lilac, peach, mauve down the list), the name with its count in muted text, a one-line description, and a plum action label with a trailing arrow on the right. Hover tints the row with `--color-surface-inset`.
 
 ### Primary button
 
@@ -284,7 +281,7 @@ Micro-animations are built with [`motion`](https://motion.dev). Rules:
 - Use one plum element per area to show "active" or "primary".
 - Keep all radii large and consistent; use pills for anything clickable and compact.
 - Let the backdrop show through translucent surfaces.
-- Alternate warm and cool tints across repeated cards.
+- Alternate warm and cool tints across repeated items.
 - Break every count down by language.
 - Keep charts minimal: no gridlines, no heavy axes.
 
@@ -320,11 +317,11 @@ Relationships, Enrich, Lists (LEXI-020), Import and export (LEXI-006, LEXI-007, 
 | Component | LEXI use |
 |---|---|
 | Review activity chart | Ratings per day, one series per language (TSD §4.5). |
-| Stat bubble | Today's reviews and the due count. |
+| Figures row | Reviewed today and due now. |
 | Week / Month / Year pills | Chart range only. |
 | Language coverage card | "Concepts with an entry" and "Entries reviewed at least once" for one language at a time, never an aggregate. |
-| Review debt (ranked rows) | Share of each language's cards due now, one row per language with a language chip. |
-| Next up (tinted cards) | The next useful step: Review, Enrich, Vocabulary, and the guide while the vocabulary is empty. |
+| Review debt (due rings) | Share of each language's cards due now, one ring per language. |
+| Next up (step rows) | The next useful step: Review, Enrich, Vocabulary, and the guide while the vocabulary is empty. |
 | Review card | The current entry's prompt; the rating control is `again` / `hard` / `good` / `easy` (TSD §4.5), with `again` tinted `--color-icon-tile-warm`. |
 | Avatar | The local profile only. There are no accounts and no social surface (TSD §2.2). |
 
