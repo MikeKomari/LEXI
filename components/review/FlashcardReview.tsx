@@ -32,7 +32,7 @@ const RATINGS: readonly { rating: ReviewRating; label: string; key: string; clas
   { rating: "again", label: "Again", key: "1", className: "!bg-[var(--color-icon-tile-warm)]" },
   { rating: "hard", label: "Hard", key: "2", className: "bg-[var(--color-surface-inset)]" },
   { rating: "good", label: "Good", key: "3", className: "bg-[var(--color-accent-lavender-soft)]" },
-  { rating: "easy", label: "Easy", key: "4", className: "pill-ink" },
+  { rating: "easy", label: "Easy", key: "4", className: "pill-action" },
 ];
 
 type ActiveCardProps = {
@@ -139,7 +139,7 @@ function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
         <button
           type="button"
           onClick={onFlip}
-          className="pill pill-ink h-11 w-full justify-center text-[length:var(--text-label)]"
+          className="pill pill-action h-11 w-full justify-center text-[length:var(--text-label)]"
         >
           Show answer
         </button>
@@ -345,7 +345,7 @@ export function FlashcardReview() {
                 : "Capture and enrich words to turn them into cards."}
             </p>
             {!(activeStats && activeStats.total > 0) && (
-              <Link href="/inbox" className="pill pill-ink h-9">
+              <Link href="/inbox" className="pill pill-action h-9">
                 Go to the inbox
                 <Icon name="arrow-right" size={16} />
               </Link>
@@ -362,7 +362,7 @@ export function FlashcardReview() {
             </p>
             <div className="flex gap-[var(--space-3)]">
               {activeStats && activeStats.due > 0 && (
-                <button type="button" onClick={() => void startSession()} className="pill pill-ink h-9">
+                <button type="button" onClick={() => void startSession()} className="pill pill-action h-9">
                   Review {activeStats.due} more
                   <Icon name="review" size={16} />
                 </button>

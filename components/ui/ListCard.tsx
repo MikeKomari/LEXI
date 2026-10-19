@@ -39,7 +39,7 @@ export function ListCard({ name, description, meta, href, action, tint, index }:
       </div>
 
       <div className="flex items-center justify-between gap-[var(--space-3)]">
-        <Link href={href} className="pill pill-ink h-9">
+        <Link href={href} className="pill pill-action h-9">
           {action}
           <Icon name="arrow-right" size={16} />
         </Link>

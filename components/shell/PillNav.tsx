@@ -37,7 +37,7 @@ export function PillNav() {
             {isActive && (
               <motion.span
                 layoutId={`${groupId}-nav`}
-                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-ink)]"
+                className="absolute inset-0 z-0 rounded-[var(--radius-pill)] bg-[var(--color-action)]"
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               />
             )}
@@ -45,7 +45,7 @@ export function PillNav() {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={`pill relative h-9 transition-colors duration-150 ${
-                isActive ? "!bg-transparent text-[var(--color-ink-on-dark)]" : "text-[var(--color-ink)]"
+                isActive ? "!bg-transparent text-[var(--color-on-action)]" : "text-[var(--color-ink)]"
               }`}
             >
               <span className="relative z-10 select-none">{item.label}</span>

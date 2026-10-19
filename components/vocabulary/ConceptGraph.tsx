@@ -76,14 +76,14 @@ export function ConceptGraph({ center, nodes, onSelect }: ConceptGraphProps) {
       ))}
 
       <g aria-hidden="true">
-        <circle cx={CX} cy={CY} r={CENTER_R} fill="var(--color-ink)" />
+        <circle cx={CX} cy={CY} r={CENTER_R} fill="var(--color-action)" />
         <text
           x={CX}
           y={CY}
           lang="zh-Hans"
           textAnchor="middle"
           dominantBaseline="central"
-          fill="var(--color-ink-on-dark)"
+          fill="var(--color-on-action)"
           fontSize={nodeFontSize(center.form, CENTER_R)}
           fontWeight={500}
         >

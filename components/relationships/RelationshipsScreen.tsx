@@ -163,7 +163,7 @@ function RelationshipRowItem({
               type="button"
               onClick={() => void save()}
               disabled={busy}
-              className="pill pill-ink text-[length:var(--text-caption)]"
+              className="pill pill-action text-[length:var(--text-caption)]"
             >
               Save note
             </button>
@@ -289,7 +289,7 @@ export function RelationshipsScreen() {
               type="button"
               onClick={handleAutoDetect}
               disabled={autoDetecting || concepts.length < 2}
-              className="pill pill-ink h-8 text-[length:var(--text-caption)]"
+              className="pill pill-action h-8 text-[length:var(--text-caption)]"
             >
               <Icon name="relationships" size={16} />
               {autoDetecting ? "Detecting..." : "Auto-detect relationships"}
@@ -413,7 +413,7 @@ export function RelationshipsScreen() {
                 type="button"
                 onClick={() => void submit()}
                 disabled={saving}
-                className="pill pill-ink"
+                className="pill pill-action"
               >
                 <Icon name="plus" size={16} />
                 Add the relationship

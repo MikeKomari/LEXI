@@ -74,7 +74,7 @@ export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDial
         className="flex flex-col gap-[var(--space-5)] rounded-[var(--radius-card)] bg-[var(--color-surface)] p-[var(--space-6)] shadow-[var(--shadow-float)]"
       >
         <div className="flex flex-col gap-[var(--space-3)]">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-ink)] text-[var(--color-ink-on-dark)]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]">
             <Icon name="logo" size={20} />
           </span>
           <h2 id={titleId} className="card-title !text-[26px]">
@@ -124,7 +124,7 @@ export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDial
                 type="button"
                 aria-pressed={role === suggestion}
                 onClick={() => setRole(role === suggestion ? "" : suggestion)}
-                className={`chip ${role === suggestion ? "!bg-[var(--color-ink)] !text-[var(--color-ink-on-dark)]" : ""}`}
+                className={`chip ${role === suggestion ? "!bg-[var(--color-action)] !text-[var(--color-on-action)]" : ""}`}
               >
                 {suggestion}
               </button>
@@ -154,7 +154,7 @@ export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDial
           >
             {welcome ? "Skip for now" : "Cancel"}
           </button>
-          <button type="submit" className="pill pill-ink" disabled={name.trim() === ""}>
+          <button type="submit" className="pill pill-action" disabled={name.trim() === ""}>
             {welcome ? "Get started" : "Save"}
           </button>
         </div>

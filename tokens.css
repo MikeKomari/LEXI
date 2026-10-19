@@ -8,7 +8,9 @@
   --color-surface-pill-muted: #e7e6e8;
 
   --color-ink: #000000;
-  --color-ink-on-dark: #ffffff;
+  /* The one strong fill: the active tab, primary buttons and the logo. */
+  --color-action: #46285a;
+  --color-on-action: #ffffff;
   /* #a8a8a9 measured 2.3:1 on the card surface; this keeps the grey but passes WCAG AA (4.9:1). */
   --color-ink-muted: #6f6e74;
   --color-track: #dddcdc;
@@ -104,7 +106,8 @@
   --color-surface-pill: #3a3649;
   --color-surface-pill-muted: #2f2c3c;
   --color-ink: #ffffff;
-  --color-ink-on-dark: #000000;
+  --color-action: #e6d6f5;
+  --color-on-action: #2a1636;
   --color-ink-muted: #9a97a8;
   --color-track: #3f3b4d;
 

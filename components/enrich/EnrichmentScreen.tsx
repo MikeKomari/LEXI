@@ -158,7 +158,7 @@ export function EnrichmentScreen() {
             became entries and left the inbox.
           </p>
           <div className="flex flex-wrap gap-[var(--space-2)]">
-            <Link href="/review" className="pill pill-ink h-9">
+            <Link href="/review" className="pill pill-action h-9">
               Start reviewing
               <Icon name="arrow-right" size={16} />
             </Link>
@@ -184,7 +184,7 @@ export function EnrichmentScreen() {
             onClick={copyPrompt}
             disabled={enrichable.length === 0}
             aria-disabled={enrichable.length === 0}
-            className="pill pill-ink h-9 self-start"
+            className="pill pill-action h-9 self-start"
           >
             Copy the prompt
             <Icon name="arrow-right" size={16} />
@@ -242,7 +242,7 @@ export function EnrichmentScreen() {
               onClick={checkResponse}
               disabled={!canCheck}
               aria-disabled={!canCheck}
-              className="pill pill-ink h-9"
+              className="pill pill-action h-9"
             >
               Check the response
               <Icon name="check" size={16} />
@@ -314,7 +314,7 @@ export function EnrichmentScreen() {
               type="button"
               onClick={() => void apply()}
               disabled={applying}
-              className="pill pill-ink h-9 self-start"
+              className="pill pill-action h-9 self-start"
             >
               {applying ? "Applying" : "Apply to my vocabulary"}
               <Icon name="check" size={16} />

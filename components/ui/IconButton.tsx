@@ -33,7 +33,7 @@ export function IconButton({
       whileHover={{ scale: 1.04 }}
       whileTap={{ scale: 0.96 }}
       transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-      className={`icon-button ${active ? "icon-button-ink" : ""} ${square ? "rounded-[var(--radius-inner)]" : ""}`}
+      className={`icon-button ${active ? "icon-button-action" : ""} ${square ? "rounded-[var(--radius-inner)]" : ""}`}
     >
       <Icon name={icon} size={iconSize} />
       {unread && <span className="unread-dot" />}

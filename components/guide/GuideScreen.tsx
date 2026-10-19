@@ -64,7 +64,7 @@ function CaptureDemo() {
           {word}
         </span>
       ))}
-      <span className="mt-[var(--space-2)] self-start rounded-[var(--radius-pill)] bg-[var(--color-ink)] px-[var(--space-3)] py-[var(--space-1)] text-[length:var(--text-caption)] text-[var(--color-ink-on-dark)]">
+      <span className="mt-[var(--space-2)] self-start rounded-[var(--radius-pill)] bg-[var(--color-action)] px-[var(--space-3)] py-[var(--space-1)] text-[length:var(--text-caption)] text-[var(--color-on-action)]">
         Add 3 items to inbox
       </span>
     </div>
@@ -258,7 +258,7 @@ export function GuideScreen() {
             >
               <section className="card flex min-w-0 flex-col gap-[var(--space-4)]" aria-labelledby={`guide-step-${index}`}>
                 <header className="flex items-start gap-[var(--space-3)]">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-ink)] text-[var(--color-ink-on-dark)]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]">
                     <Icon name={step.icon} size={20} />
                   </span>
                   <div className="flex flex-col gap-[var(--space-1)]">
@@ -271,7 +271,7 @@ export function GuideScreen() {
                 <div className="grid gap-[var(--space-4)] md:grid-cols-2 md:items-center">
                   <div className="flex flex-col gap-[var(--space-4)]">
                     <p className="text-[length:var(--text-body)] leading-relaxed">{step.body}</p>
-                    <Link href={step.href} className="pill pill-ink h-9 self-start">
+                    <Link href={step.href} className="pill pill-action h-9 self-start">
                       {step.action}
                       <Icon name="arrow-right" size={16} />
                     </Link>
