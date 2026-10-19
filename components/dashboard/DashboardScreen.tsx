@@ -55,10 +55,7 @@ export function DashboardScreen() {
 
   return (
     <>
-      <div className="flex flex-col gap-[var(--space-1)]">
-        <DashboardGreeting />
-        <p className="card-sub">Three languages, one lexicon. Review each on its own schedule.</p>
-      </div>
+      <DashboardGreeting />
 
       <div className="grid gap-[var(--gutter)] lg:grid-cols-3">
         <div className="flex flex-col gap-[var(--gutter)] lg:col-span-2">
