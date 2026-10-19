@@ -14,7 +14,6 @@ import {
   CircleHelp,
   FolderOpen,
   Inbox,
-  Infinity as InfinityGlyph,
   LayoutDashboard,
   Link2,
   Lock,
@@ -26,8 +25,20 @@ import {
   Sun,
   User,
   X,
+  createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
+
+/*
+ * The LEXI mark: three strokes after 三, "three", for the three languages
+ * that share one lexicon. Each stroke rises slightly, as brush strokes do,
+ * and the middle one is the shortest.
+ */
+const LexiMark = createLucideIcon("lexi-mark", [
+  ["path", { d: "M7 7.25 16.5 6.25", key: "top" }],
+  ["path", { d: "M8.75 12.25 15 11.5", key: "middle" }],
+  ["path", { d: "M4.5 18 19.5 16.75", key: "bottom" }],
+]);
 
 const GLYPHS = {
   dashboard: LayoutDashboard,
@@ -53,7 +64,7 @@ const GLYPHS = {
   "chevron-down": ChevronDown,
   "arrow-right": ArrowRight,
   "arrow-up-right": ArrowUpRight,
-  logo: InfinityGlyph,
+  logo: LexiMark,
   close: X,
   user: User,
   help: CircleHelp,
