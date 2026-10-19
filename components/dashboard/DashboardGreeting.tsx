@@ -31,12 +31,12 @@ export function DashboardGreeting() {
         {greeting ? (
           <span
             lang={greeting.language === "en" ? "en" : LANGUAGE_TAG[greeting.language]}
-            // Urbanist has no CJK glyphs, so Latin (the name) stays in the display
-            // face and only the CJK characters fall through to the system font.
+            // The display face has no CJK glyphs, so Latin (the name) stays in it
+            // and only the CJK characters fall through to the system font.
             style={
               greeting.language === "en"
                 ? undefined
-                : { fontFamily: `var(--font-urbanist), var(--font-cjk-${greeting.language})` }
+                : { fontFamily: `var(--font-bricolage), var(--font-cjk-${greeting.language})` }
             }
           >
             {fillName(greeting.text, name)}
