@@ -473,3 +473,14 @@ describe("concept options for a picker", () => {
     });
   });
 });
+
+describe("symmetric duplicates", () => {
+  it("refuses B to A when A to B already exists for a symmetric type", async () => {
+    const a = await seedConcept("big", "大");
+    const b = await seedConcept("large", "巨大");
+    expect((await createRelationship(db, { sourceConceptId: a, targetConceptId: b, type: "synonym" })).ok).toBe(true);
+
+    const reverse = await createRelationship(db, { sourceConceptId: b, targetConceptId: a, type: "synonym" });
+    expect(reverse.ok).toBe(false);
+  });
+});

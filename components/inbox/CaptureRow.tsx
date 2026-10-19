@@ -58,7 +58,7 @@ export const CaptureRow = memo(function CaptureRow({
         className="h-4 w-4 shrink-0 accent-[var(--color-ink)]"
       />
 
-      <span className="cjk shrink-0 text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
+      <span lang="zh-Hans" className="cjk shrink-0 text-[length:var(--text-course-title)] font-[number:var(--weight-medium)]">
         {item.sourceText}
       </span>
 

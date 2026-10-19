@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppShell } from "@/components/shell/AppShell";
 import { FlashcardReview } from "@/components/review/FlashcardReview";
 
 export const metadata: Metadata = {
@@ -8,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function ReviewPage() {
-  return (
-    <AppShell>
-      <FlashcardReview />
-    </AppShell>
-  );
+  return <FlashcardReview />;
 }

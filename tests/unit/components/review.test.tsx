@@ -1,0 +1,100 @@
+import "fake-indexeddb/auto";
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DatabaseProvider } from "@/components/DatabaseProvider";
+import { FlashcardReview } from "@/components/review/FlashcardReview";
+import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
+
+let databaseName: string;
+const AT = "2026-01-01T00:00:00.000Z";
+
+async function seed(words: readonly string[]) {
+  const db = await openLexiDatabase({ name: databaseName });
+  await db.run(async (stores) => {
+    for (const word of words) {
+      await stores.concepts.put({ id: `cpt_${word}`, label: word, notes: "", tags: [], createdAt: AT, updatedAt: AT });
+      await stores.languageEntries.put({
+        id: `ent_${word}`,
+        conceptId: `cpt_${word}`,
+        language: "zh",
+        writtenForm: word,
+        reading: "",
+        meaning: `meaning of ${word}`,
+        notes: "",
+        createdAt: AT,
+        updatedAt: AT,
+      });
+    }
+  });
+  db.close();
+}
+
+async function ratingCount(): Promise<number> {
+  const db = await openLexiDatabase({ name: databaseName });
+  const log = await db.read((stores) => stores.reviewLog.since("2000-01-01T00:00:00.000Z"));
+  db.close();
+  return log.length;
+}
+
+beforeEach(() => {
+  databaseName = `lexi-review-ui-${crypto.randomUUID()}`;
+});
+
+afterEach(async () => {
+  cleanup();
+  await deleteLexiDatabase(databaseName);
+});
+
+function renderReview() {
+  return render(
+    <DatabaseProvider databaseName={databaseName}>
+      <FlashcardReview />
+    </DatabaseProvider>,
+  );
+}
+
+describe("the review screen", () => {
+  it("rates a card once even when the key is pressed twice", async () => {
+    await seed(["茶", "水"]);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("Card 1 of 2");
+    await user.keyboard(" ");
+    await screen.findByText(/^meaning of/);
+    await user.keyboard("33");
+
+    await screen.findByText("Card 2 of 2");
+    await waitFor(async () => expect(await ratingCount()).toBe(1));
+  });
+
+  it("leaves Ctrl+number to the browser", async () => {
+    await seed(["茶"]);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("Card 1 of 1");
+    await user.keyboard(" ");
+    await screen.findByText("meaning of 茶");
+    await user.keyboard("{Control>}1{/Control}");
+
+    expect(screen.getByText("Card 1 of 1")).toBeDefined();
+    expect(await ratingCount()).toBe(0);
+  });
+
+  it("does not bring a rated card back in the next session", async () => {
+    await seed(["茶"]);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("Card 1 of 1");
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    await user.click(screen.getByRole("button", { name: /good/i }));
+
+    await screen.findByText("Session complete");
+    // Stats reload once the rating is written; after that nothing is due.
+    await waitFor(() => expect(screen.queryByRole("button", { name: /review \d+ more/i })).toBeNull());
+  });
+});

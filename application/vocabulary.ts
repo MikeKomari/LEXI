@@ -13,6 +13,7 @@ import { fail, issue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { LanguageCode } from "@/domain/language";
 import { relationshipLabel } from "@/domain/relationships";
+import { buildCharacterIndex, characterLinksFor, type CharacterLink } from "@/domain/characters";
 import type { Clock, IdSource } from "./capture";
 
 export type VocabularyFilter = {
@@ -40,6 +41,8 @@ export type ConceptDetail = {
   entries: LanguageEntry[];
   examples: Example[];
   relationships: RelationshipView[];
+  /** Concepts that share a Han character, derived on the fly and not stored. */
+  characterLinks: (CharacterLink & { other: Concept })[];
 };
 
 export function conceptMatches(
@@ -76,13 +79,20 @@ export function conceptMatches(
   return haystack.includes(query);
 }
 
+/*
+ * A concept with no live entry is a placeholder: enrichment creates one when a
+ * relationship points at a word you have not added yet, so that the link is
+ * already there when you do. It is not vocabulary, so the list leaves it out.
+ */
 export async function listVocabulary(
   db: LexiDatabase,
   filter: VocabularyFilter = {},
 ): Promise<ConceptWithEntries[]> {
-  return db.run(async (stores) => {
-    const concepts = await stores.concepts.all({ includeArchived: true });
-    const entries = await stores.languageEntries.all({ includeArchived: true });
+  return db.read(async (stores) => {
+    const [concepts, entries] = await Promise.all([
+      stores.concepts.all({ includeArchived: filter.includeArchived }),
+      stores.languageEntries.all(),
+    ]);
 
     const byConcept = new Map<EntityId, LanguageEntry[]>();
     for (const entry of entries) {
@@ -96,13 +106,13 @@ export async function listVocabulary(
 
     return concepts
       .map((concept) => ({ concept, entries: byConcept.get(concept.id) ?? [] }))
-      .filter((row) => conceptMatches(row.concept, row.entries, filter))
+      .filter((row) => row.entries.length > 0 && conceptMatches(row.concept, row.entries, filter))
       .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
   });
 }
 
 export async function collectTags(db: LexiDatabase): Promise<string[]> {
-  const concepts = await db.run((stores) => stores.concepts.all({ includeArchived: true }));
+  const concepts = await db.read((stores) => stores.concepts.all());
   const tags = new Set<string>();
   for (const concept of concepts) {
     for (const tag of concept.tags) tags.add(tag);
@@ -114,46 +124,68 @@ export async function getConceptDetail(
   db: LexiDatabase,
   conceptId: EntityId,
 ): Promise<ConceptDetail | undefined> {
-  return db.run(async (stores): Promise<ConceptDetail | undefined> => {
+  return db.read(async (stores): Promise<ConceptDetail | undefined> => {
     const concept = await stores.concepts.find(conceptId);
     if (!concept) return undefined;
 
-    const allEntries = await stores.languageEntries.all({ includeArchived: true });
+    const [allEntries, allConcepts, outgoing, incoming] = await Promise.all([
+      stores.languageEntries.all(),
+      stores.concepts.all(),
+      stores.relationships.where("bySource", conceptId),
+      stores.relationships.where("byTarget", conceptId),
+    ]);
+
     const entries = allEntries
       .filter((entry) => entry.conceptId === conceptId)
       .sort((a, b) => a.language.localeCompare(b.language));
-    const entryIds = new Set(entries.map((entry) => entry.id));
 
-    const allExamples = await stores.examples.all({ includeArchived: true });
-    const examples = allExamples
-      .filter((example) => entryIds.has(example.languageEntryId))
+    const examples = (
+      await Promise.all(entries.map((entry) => stores.examples.where("byEntry", entry.id)))
+    )
+      .flat()
+      .filter((example) => example.archivedAt === undefined)
       .sort((a, b) => a.position - b.position);
 
-    const allRelationships = await stores.relationships.all({ includeArchived: true });
-    const relationships = allRelationships.filter(
-      (relationship) =>
-        relationship.sourceConceptId === conceptId || relationship.targetConceptId === conceptId,
+    const conceptById = new Map(allConcepts.map((item) => [item.id, item] as const));
+    const formsByConcept = new Map<EntityId, string[]>();
+    for (const entry of allEntries) {
+      const forms = formsByConcept.get(entry.conceptId) ?? [];
+      if (!forms.includes(entry.writtenForm)) forms.push(entry.writtenForm);
+      formsByConcept.set(entry.conceptId, forms);
+    }
+
+    // A self-link would appear in both lists, so collect by id.
+    const relationships = [
+      ...new Map([...outgoing, ...incoming].map((row) => [row.id, row] as const)).values(),
+    ].filter((relationship) => relationship.archivedAt === undefined);
+
+    const linkedIds = new Set(
+      relationships.map((relationship) =>
+        relationship.sourceConceptId === conceptId
+          ? relationship.targetConceptId
+          : relationship.sourceConceptId,
+      ),
     );
 
-    const allConcepts = await stores.concepts.all({ includeArchived: true });
-    const conceptById = new Map(allConcepts.map((item) => [item.id, item] as const));
+    const characterLinks = characterLinksFor(buildCharacterIndex(allEntries), conceptId)
+      .filter((link) => !linkedIds.has(link.conceptId) && conceptById.has(link.conceptId))
+      .map((link) => ({ ...link, other: conceptById.get(link.conceptId)! }));
 
     return {
       concept,
       entries,
       examples,
+      characterLinks,
       relationships: relationships.map((relationship) => {
-        const outgoing = relationship.sourceConceptId === conceptId;
-        const otherId = outgoing ? relationship.targetConceptId : relationship.sourceConceptId;
-        const otherForms = allEntries
-          .filter((entry) => entry.conceptId === otherId)
-          .map((entry) => entry.writtenForm);
+        const isOutgoing = relationship.sourceConceptId === conceptId;
+        const otherId = isOutgoing ? relationship.targetConceptId : relationship.sourceConceptId;
+        const other = conceptById.get(otherId);
         return {
           relationship,
           typeLabel: relationshipLabel(relationship.type),
-          outgoing,
-          other: conceptById.get(otherId),
-          otherForms: [...new Set(otherForms)],
+          outgoing: isOutgoing,
+          other,
+          otherForms: formsByConcept.get(otherId) ?? [],
         };
       }),
     };
@@ -260,9 +292,7 @@ export async function addExample(
       ]);
     }
 
-    const siblings = (await stores.examples.all({ includeArchived: true })).filter(
-      (example) => example.languageEntryId === languageEntryId,
-    );
+    const siblings = await stores.examples.where("byEntry", languageEntryId);
     const position = siblings.reduce((max, example) => Math.max(max, example.position + 1), 0);
 
     const parsed = validate(
@@ -305,23 +335,34 @@ export type VocabularyCounts = {
 };
 
 export async function vocabularyCounts(db: LexiDatabase): Promise<VocabularyCounts> {
-  return db.run(async (stores) => {
-    const concepts = await stores.concepts.all();
-    const entries = await stores.languageEntries.all();
-    const examples = await stores.examples.all();
-    const relationships = await stores.relationships.all();
+  return db.read(async (stores) => {
+    const [concepts, entries, examples, relationships] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.examples.all(),
+      stores.relationships.all(),
+    ]);
 
+    const live = new Set(concepts.map((concept) => concept.id));
+    const withEntries = new Set<EntityId>();
     const byLanguage: Record<LanguageCode, number> = { zh: 0, ja: 0, ko: 0 };
     for (const entry of entries) {
+      if (!live.has(entry.conceptId)) continue;
+      withEntries.add(entry.conceptId);
       byLanguage[entry.language] += 1;
     }
 
     return {
-      concepts: concepts.length,
-      entries: entries.length,
+      // Placeholders created for relationship targets are not counted as vocabulary.
+      concepts: withEntries.size,
+      entries: byLanguage.zh + byLanguage.ja + byLanguage.ko,
       byLanguage,
       examples: examples.length,
       relationships: relationships.length,
     };
   });
+}
+
+export async function restoreExample(db: LexiDatabase, exampleId: EntityId): Promise<void> {
+  await db.run((stores) => stores.examples.restore(exampleId));
 }

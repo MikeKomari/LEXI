@@ -29,7 +29,7 @@ Colors are sampled directly from the reference images. Typography is the closest
 | `--color-surface-pill-muted` | Inactive nav tabs, neutral tracks | `#e7e6e8` |
 | `--color-ink` | Primary text, active pills, primary buttons, leaderboard bars | `#000000` |
 | `--color-ink-on-dark` | Text/icons on ink surfaces | `#ffffff` |
-| `--color-ink-muted` | Secondary / helper text | `#a8a8a9` |
+| `--color-ink-muted` | Secondary / helper text | `#6f6e74` (was `#a8a8a9`, which failed WCAG AA at caption size) |
 | `--color-track` | Neutral progress track (leaderboard) | `#dddcdc` |
 | `--color-accent-lavender` | Series A ("Theory"), cool progress fill | `#ced0fe` |
 | `--color-accent-lavender-strong` | Chart bars, check badge tint | `#c1c3ff` |
@@ -69,7 +69,7 @@ Derivation rule — do **not** derive dark values by subtracting lightness. Thes
 | `--color-surface-pill-muted` | `#e7e6e8` | `#2f2c3c` |
 | `--color-ink` | `#000000` | `#ffffff` |
 | `--color-ink-on-dark` | `#ffffff` | `#000000` |
-| `--color-ink-muted` | `#a8a8a9` | `#9a97a8` |
+| `--color-ink-muted` | `#6f6e74` | `#9a97a8` |
 | `--color-track` | `#dddcdc` | `#3f3b4d` |
 | `--color-accent-lavender` | `#ced0fe` | `#8184da` |
 | `--color-accent-lavender-strong` | `#c1c3ff` | `#6468d8` |

@@ -3,7 +3,14 @@
 import { motion } from "motion/react";
 import { useId } from "react";
 import { LANGUAGES, type LanguageCode } from "@/lib/profile";
-import type { ReviewPoint } from "@/lib/placeholder-data";
+
+export type ReviewPoint = {
+  label: string;
+  counts: Record<LanguageCode, number>;
+};
+
+// Past this many points the axis labels collide, so only every nth is shown.
+const MAX_AXIS_LABELS = 7;
 
 const W = 600;
 const H = 180;
@@ -34,10 +41,16 @@ function smoothPath(points: readonly Point[]): string {
     const p3 = points[i + 2] ?? p2;
     if (!p0 || !p1 || !p2 || !p3) continue;
 
+    // Control points stay between the two ends of each segment. Unclamped, a
+    // jump from zero overshoots and the line dips below the baseline, which
+    // reads as a negative number of reviews.
+    const low = Math.min(p1[1], p2[1]);
+    const high = Math.max(p1[1], p2[1]);
+    const clamp = (y: number) => Math.min(high, Math.max(low, y));
     const c1x = p1[0] + (p2[0] - p0[0]) * tension;
-    const c1y = p1[1] + (p2[1] - p0[1]) * tension;
+    const c1y = clamp(p1[1] + (p2[1] - p0[1]) * tension);
     const c2x = p2[0] - (p3[0] - p1[0]) * tension;
-    const c2y = p2[1] - (p3[1] - p1[1]) * tension;
+    const c2y = clamp(p2[1] - (p3[1] - p1[1]) * tension);
 
     parts.push(`C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`);
   }
@@ -76,6 +89,8 @@ export function ReviewActivityChart({ data }: { data: readonly ReviewPoint[] }) 
     1,
     ...valuesByLanguage.flatMap((series) => series.values),
   );
+  const total = valuesByLanguage.reduce((sum, series) => sum + series.values.reduce((a, b) => a + b, 0), 0);
+  const labelStep = Math.ceil(data.length / MAX_AXIS_LABELS);
 
   return (
     <div className="flex flex-col gap-[var(--space-4)]">
@@ -101,7 +116,9 @@ export function ReviewActivityChart({ data }: { data: readonly ReviewPoint[] }) 
           preserveAspectRatio="none"
           className="h-[180px] w-full"
           role="img"
-          aria-label={`Reviews per day for ${LANGUAGES.map((l) => l.label).join(", ")}`}
+          aria-label={`${total} reviews: ${LANGUAGES.map(
+            (l, index) => `${l.label} ${valuesByLanguage[index]?.values.reduce((a, b) => a + b, 0) ?? 0}`,
+          ).join(", ")}`}
         >
           <defs>
             {valuesByLanguage.map(({ language }) => (
@@ -147,10 +164,12 @@ export function ReviewActivityChart({ data }: { data: readonly ReviewPoint[] }) 
         </svg>
       </div>
 
-      <ul className="flex justify-between text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
-        {data.map((point) => (
-          <li key={point.day}>{point.day}</li>
-        ))}
+      <ul aria-hidden="true" className="flex justify-between text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+        {data
+          .filter((_, index) => index % labelStep === 0 || index === data.length - 1)
+          .map((point, index) => (
+            <li key={`${point.label}-${index}`}>{point.label}</li>
+          ))}
       </ul>
     </div>
   );

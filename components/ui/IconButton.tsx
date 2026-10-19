@@ -6,6 +6,7 @@ import { Icon, type IconName, type IconSize } from "./Icon";
 type IconButtonProps = {
   icon: IconName;
   label: string;
+  /** Only for toggle buttons. Leave it out for a plain action, or screen readers announce "not pressed". */
   active?: boolean;
   unread?: boolean;
   square?: boolean;
@@ -16,7 +17,7 @@ type IconButtonProps = {
 export function IconButton({
   icon,
   label,
-  active = false,
+  active,
   unread = false,
   square = false,
   iconSize = 20,
@@ -27,6 +28,7 @@ export function IconButton({
       type="button"
       aria-label={label}
       aria-pressed={active}
+      title={label}
       onClick={onClick}
       whileHover={{ scale: 1.04 }}
       whileTap={{ scale: 0.96 }}

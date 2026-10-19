@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { useLexiDatabase } from "../DatabaseProvider";
+import { useLiveQuery } from "../useLiveQuery";
 import { isEnrichable } from "@/application/enrichment";
 import {
   applyEnrichment,
@@ -20,7 +21,6 @@ import {
   parseEnrichmentResponse,
   type EnrichmentResponse,
 } from "@/domain/enrichment";
-import type { CaptureItem } from "@/domain/entities";
 
 function extractJson(value: string): string {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(value);
@@ -31,7 +31,6 @@ export function EnrichmentScreen() {
   const { db, status, error } = useLexiDatabase();
   const promptAreaRef = useRef<HTMLTextAreaElement>(null);
 
-  const [enrichable, setEnrichable] = useState<readonly CaptureItem[]>([]);
   const [promptText, setPromptText] = useState<string | null>(null);
   const [promptMessage, setPromptMessage] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
@@ -39,16 +38,13 @@ export function EnrichmentScreen() {
   const [preview, setPreview] = useState<EnrichmentPreview | null>(null);
   const [issues, setIssues] = useState<readonly string[]>([]);
   const [applied, setApplied] = useState<EnrichmentApplied | null>(null);
+  const [applying, setApplying] = useState(false);
+  const applyingRef = useRef(false);
 
-  const loadCandidates = useCallback(async () => {
-    if (!db) return;
-    const all = await listCaptureItems(db, { includeArchived: true });
-    setEnrichable(all.filter(isEnrichable));
-  }, [db]);
-
-  useEffect(() => {
-    void loadCandidates();
-  }, [loadCandidates]);
+  const { data: enrichable = [] } = useLiveQuery(
+    async (database) => (await listCaptureItems(database, { includeArchived: true })).filter(isEnrichable),
+    [],
+  );
 
   async function copyPrompt() {
     if (!db || enrichable.length === 0) return;
@@ -111,10 +107,16 @@ export function EnrichmentScreen() {
   }
 
   async function apply() {
-    if (!db || !validated) return;
+    // Applying twice would write every concept twice; a ref blocks the second click.
+    if (!db || !validated || applyingRef.current) return;
+    applyingRef.current = true;
+    setApplying(true);
     setIssues([]);
 
-    const result = await applyEnrichment(db, validated);
+    const result = await applyEnrichment(db, validated).finally(() => {
+      applyingRef.current = false;
+      setApplying(false);
+    });
     if (!result.ok) {
       setIssues(formatEnrichmentIssues(result.issues));
       return;
@@ -126,7 +128,6 @@ export function EnrichmentScreen() {
     setPasted("");
     setPromptText(null);
     setPromptMessage(null);
-    await loadCandidates();
   }
 
   const canCheck = pasted.trim().length > 0;
@@ -156,17 +157,22 @@ export function EnrichmentScreen() {
             examples, {applied.relationships} relationships. {applied.capturesConverted} captures
             became entries and left the inbox.
           </p>
-          <Link href="/inbox" className="pill pill-ink h-9 self-start">
-            Back to the inbox
-            <Icon name="arrow-right" size={16} />
-          </Link>
+          <div className="flex flex-wrap gap-[var(--space-2)]">
+            <Link href="/review" className="pill pill-ink h-9">
+              Start reviewing
+              <Icon name="arrow-right" size={16} />
+            </Link>
+            <Link href="/inbox" className="pill h-9">
+              Back to the inbox
+            </Link>
+          </div>
         </div>
       )}
 
       <Card title="1. Get a prompt" subtitle="This step never sends anything anywhere">
         <div className="flex flex-col gap-[var(--space-3)]">
           <p className="card-sub">
-            {status === "opening"
+            {status === "opening" && enrichable.length === 0
               ? "Opening your local database"
               : enrichable.length === 0
                 ? "Nothing to enrich yet. Capture some words in the inbox first."
@@ -218,7 +224,12 @@ export function EnrichmentScreen() {
           <textarea
             id="enrichment-input"
             value={pasted}
-            onChange={(event) => setPasted(event.target.value)}
+            onChange={(event) => {
+              setPasted(event.target.value);
+              // A changed paste invalidates the preview that was checked earlier.
+              setValidated(null);
+              setPreview(null);
+            }}
             rows={10}
             spellCheck={false}
             placeholder='{"format":"lexi-enrichment","schemaVersion":1,"results":[…]}'
@@ -237,7 +248,16 @@ export function EnrichmentScreen() {
               <Icon name="check" size={16} />
             </button>
             {pasted && (
-              <button type="button" onClick={() => setPasted("")} className="pill h-9">
+              <button
+                type="button"
+                onClick={() => {
+                  setPasted("");
+                  setValidated(null);
+                  setPreview(null);
+                  setIssues([]);
+                }}
+                className="pill h-9"
+              >
                 Clear
               </button>
             )}
@@ -249,7 +269,7 @@ export function EnrichmentScreen() {
         <Card title="Problems found" subtitle="Nothing was written">
           <ul role="alert" className="flex flex-col gap-[var(--space-1)]">
             {issues.map((line) => (
-              <li key={line} className="text-[length:var(--text-caption)]">
+              <li key={line} className="text-danger text-[length:var(--text-caption)]">
                 {line}
               </li>
             ))}
@@ -290,8 +310,13 @@ export function EnrichmentScreen() {
               </div>
             )}
 
-            <button type="button" onClick={apply} className="pill pill-ink h-9 self-start">
-              Apply to my vocabulary
+            <button
+              type="button"
+              onClick={() => void apply()}
+              disabled={applying}
+              className="pill pill-ink h-9 self-start"
+            >
+              {applying ? "Applying" : "Apply to my vocabulary"}
               <Icon name="check" size={16} />
             </button>
           </div>

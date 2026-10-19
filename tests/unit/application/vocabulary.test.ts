@@ -125,7 +125,9 @@ describe("listing vocabulary", () => {
     await seedConcept();
 
     const counts = await vocabularyCounts(db);
-    expect(counts.concepts).toBe(2);
+    // 空气 exists only as the target of a relationship, with no entry of its own,
+    // so it is a placeholder and not part of the vocabulary count.
+    expect(counts.concepts).toBe(1);
     expect(counts.byLanguage.zh).toBe(1);
     expect(counts.byLanguage.ja).toBe(1);
     expect(counts.byLanguage.ko).toBe(0);

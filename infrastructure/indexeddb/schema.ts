@@ -1,4 +1,8 @@
-export const DATABASE_VERSION = 1;
+/*
+ * Version 2 adds `reviewLog`. Upgrades only ever create missing stores, so a
+ * version 1 database keeps every record it already had.
+ */
+export const DATABASE_VERSION = 2;
 
 export type StoreName =
   | "concepts"
@@ -9,7 +13,8 @@ export type StoreName =
   | "lists"
   | "reviewStates"
   | "listMemberships"
-  | "legacyFieldSets";
+  | "legacyFieldSets"
+  | "reviewLog";
 
 export type StoreDefinition = {
   name: StoreName;
@@ -45,6 +50,7 @@ export const STORE_DEFINITIONS: readonly StoreDefinition[] = [
     indexes: [{ name: "byList", keyPath: "listId" }],
   },
   { name: "legacyFieldSets", keyPath: "recordId" },
+  { name: "reviewLog", keyPath: "id", indexes: [{ name: "byReviewedAt", keyPath: "reviewedAt" }] },
 ];
 
 export const STORE_NAMES: readonly StoreName[] = STORE_DEFINITIONS.map(
