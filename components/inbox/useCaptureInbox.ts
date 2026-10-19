@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   archiveCaptureItem,
   createCaptureItem,
@@ -15,7 +15,7 @@ import {
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
 import type { DomainIssue } from "@/domain/errors";
 import type { EntityId } from "@/domain/ids";
-import { useLexiDatabase } from "../DatabaseProvider";
+import { useDataVersion, useLexiDatabase } from "../DatabaseProvider";
 
 export type InboxFilter = {
   status: CaptureStatus | "all";
@@ -26,6 +26,8 @@ const SEARCH_DEBOUNCE_MS = 140;
 
 export function useCaptureInbox() {
   const { db, status, error } = useLexiDatabase();
+  const version = useDataVersion();
+  const latest = useRef(0);
   const [allItems, setAllItems] = useState<readonly CaptureItem[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<EntityId>>(() => new Set());
   const [statusFilter, setStatusFilter] = useState<CaptureStatus | "all">("captured");
@@ -36,17 +38,22 @@ export function useCaptureInbox() {
 
   /*
    * Reloads everything once. Filtering happens in memory, so typing in the
-   * search box no longer triggers a database read per keystroke.
+   * search box no longer triggers a database read per keystroke. Every write
+   * bumps the data version, which reloads here, so the actions below do not
+   * refresh by hand. A slower, older read never overwrites a newer one.
    */
   const refresh = useCallback(async () => {
     if (!db) return;
-    setAllItems(await listCaptureItems(db, { includeArchived: true }));
+    const ticket = ++latest.current;
+    const items = await listCaptureItems(db, { includeArchived: true });
+    if (ticket !== latest.current) return;
+    setAllItems(items);
     setLoading(false);
   }, [db]);
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, version]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
@@ -84,10 +91,9 @@ export function useCaptureInbox() {
         return false;
       }
       setIssues([]);
-      await refresh();
       return true;
     },
-    [db, refresh],
+    [db],
   );
 
   const addMany = useCallback(
@@ -99,10 +105,9 @@ export function useCaptureInbox() {
         return false;
       }
       setIssues([]);
-      await refresh();
       return true;
     },
-    [db, refresh],
+    [db],
   );
 
   const edit = useCallback(
@@ -114,28 +119,25 @@ export function useCaptureInbox() {
         return false;
       }
       setIssues([]);
-      await refresh();
       return true;
     },
-    [db, refresh],
+    [db],
   );
 
   const archive = useCallback(
     async (id: EntityId) => {
       if (!db) return;
       await archiveCaptureItem(db, id);
-      await refresh();
     },
-    [db, refresh],
+    [db],
   );
 
   const restore = useCallback(
     async (id: EntityId) => {
       if (!db) return;
       await restoreCaptureItem(db, id);
-      await refresh();
     },
-    [db, refresh],
+    [db],
   );
 
   const toggleSelected = useCallback((id: EntityId) => {
@@ -151,6 +153,11 @@ export function useCaptureInbox() {
   }, []);
 
   const clearSelection = useCallback(() => setSelected(new Set()), []);
+
+  const selectAllVisible = useCallback(
+    () => setSelected(new Set(items.filter((item) => item.archivedAt === undefined).map((item) => item.id))),
+    [items],
+  );
 
   const selectedItems = useMemo(
     () => items.filter((item) => selected.has(item.id)),
@@ -179,6 +186,7 @@ export function useCaptureInbox() {
     restore,
     toggleSelected,
     clearSelection,
+    selectAllVisible,
     refresh,
   };
 }
