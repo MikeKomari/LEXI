@@ -307,71 +307,83 @@ export function InboxScreen() {
                 : "No captures here yet. Add a Chinese word above to start your inbox."}
           </p>
         ) : (
-          <ul className="flex flex-col gap-[var(--space-2)]">
-            {inbox.items.map((item) =>
-              editingId === item.id ? (
-                <li
-                  key={item.id}
-                  onKeyDown={onEditKeyDown}
-                  className="flex flex-col gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]"
-                >
-                  <label className="sr-only" htmlFor={`edit-text-${item.id}`}>
-                    Chinese text
-                  </label>
-                  <input
-                    id={`edit-text-${item.id}`}
-                    lang="zh-Hans"
-                    autoFocus
-                    value={editDraft.sourceText}
-                    onChange={(event) =>
-                      setEditDraft({ ...editDraft, sourceText: event.target.value })
-                    }
-                    className="cjk-zh rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
-                  />
-                  <label className="sr-only" htmlFor={`edit-notes-${item.id}`}>
-                    Notes
-                  </label>
-                  <input
-                    id={`edit-notes-${item.id}`}
-                    value={editDraft.notes}
-                    onChange={(event) => setEditDraft({ ...editDraft, notes: event.target.value })}
-                    placeholder="Notes"
-                    className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
-                  />
-                  <label className="sr-only" htmlFor={`edit-tags-${item.id}`}>
-                    Tags
-                  </label>
-                  <input
-                    id={`edit-tags-${item.id}`}
-                    value={editDraft.tags}
-                    onChange={(event) => setEditDraft({ ...editDraft, tags: event.target.value })}
-                    placeholder="home, hsk4"
-                    className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
-                  />
-                  <div className="flex gap-[var(--space-2)]">
-                    <button type="button" onClick={saveEditing} className="pill pill-action h-8">
-                      Save
-                      <Icon name="check" size={16} />
-                    </button>
-                    <button type="button" onClick={() => setEditingId(null)} className="pill h-8">
-                      Cancel
-                    </button>
-                  </div>
-                </li>
-              ) : (
-                <li key={item.id}>
-                  <CaptureRow
-                    item={item}
-                    selected={inbox.selected.has(item.id)}
-                    onToggle={inbox.toggleSelected}
-                    onEdit={startEditing}
-                    onArchive={inbox.archive}
-                    onRestore={inbox.restore}
-                  />
-                </li>
-              ),
+          <>
+            {inbox.selectableCount > 0 && (
+              <label className="flex w-fit cursor-pointer items-center gap-[var(--space-3)] px-[var(--space-3)] text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
+                <SelectAllBox
+                  checked={inbox.allSelected}
+                  indeterminate={inbox.selectedCount > 0 && !inbox.allSelected}
+                  onChange={inbox.allSelected ? inbox.clearSelection : inbox.selectAllVisible}
+                />
+                Select all {inbox.selectableCount === 1 ? "1 word" : `${inbox.selectableCount} words`}
+              </label>
             )}
-          </ul>
+            <ul className="flex flex-col gap-[var(--space-2)]">
+              {inbox.items.map((item) =>
+                editingId === item.id ? (
+                  <li
+                    key={item.id}
+                    onKeyDown={onEditKeyDown}
+                    className="flex flex-col gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]"
+                  >
+                    <label className="sr-only" htmlFor={`edit-text-${item.id}`}>
+                      Chinese text
+                    </label>
+                    <input
+                      id={`edit-text-${item.id}`}
+                      lang="zh-Hans"
+                      autoFocus
+                      value={editDraft.sourceText}
+                      onChange={(event) =>
+                        setEditDraft({ ...editDraft, sourceText: event.target.value })
+                      }
+                      className="cjk-zh rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
+                    />
+                    <label className="sr-only" htmlFor={`edit-notes-${item.id}`}>
+                      Notes
+                    </label>
+                    <input
+                      id={`edit-notes-${item.id}`}
+                      value={editDraft.notes}
+                      onChange={(event) => setEditDraft({ ...editDraft, notes: event.target.value })}
+                      placeholder="Notes"
+                      className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
+                    />
+                    <label className="sr-only" htmlFor={`edit-tags-${item.id}`}>
+                      Tags
+                    </label>
+                    <input
+                      id={`edit-tags-${item.id}`}
+                      value={editDraft.tags}
+                      onChange={(event) => setEditDraft({ ...editDraft, tags: event.target.value })}
+                      placeholder="home, hsk4"
+                      className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
+                    />
+                    <div className="flex gap-[var(--space-2)]">
+                      <button type="button" onClick={saveEditing} className="pill pill-action h-8">
+                        Save
+                        <Icon name="check" size={16} />
+                      </button>
+                      <button type="button" onClick={() => setEditingId(null)} className="pill h-8">
+                        Cancel
+                      </button>
+                    </div>
+                  </li>
+                ) : (
+                  <li key={item.id}>
+                    <CaptureRow
+                      item={item}
+                      selected={inbox.selected.has(item.id)}
+                      onToggle={inbox.toggleSelected}
+                      onEdit={startEditing}
+                      onArchive={inbox.archive}
+                      onRestore={inbox.restore}
+                    />
+                  </li>
+                ),
+              )}
+            </ul>
+          </>
         )}
 
         <div className="mt-[var(--space-4)] flex flex-wrap items-center justify-between gap-[var(--space-3)]">
@@ -381,16 +393,10 @@ export function InboxScreen() {
               : `${inbox.selectedCount} selected.`}
           </p>
           <div className="flex flex-wrap gap-[var(--space-2)]">
-            {inbox.selectedCount > 0 ? (
+            {inbox.selectedCount > 0 && (
               <button type="button" onClick={inbox.clearSelection} className="pill h-9">
                 Clear selection
               </button>
-            ) : (
-              inbox.items.some((item) => item.archivedAt === undefined) && (
-                <button type="button" onClick={inbox.selectAllVisible} className="pill h-9">
-                  Select all shown
-                </button>
-              )
             )}
             <button
               type="button"
@@ -444,5 +450,30 @@ export function InboxScreen() {
         )}
       </Card>
     </>
+  );
+}
+
+/** A checkbox that can show "some selected", which has no HTML attribute. */
+function SelectAllBox({
+  checked,
+  indeterminate,
+  onChange,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      className="h-4 w-4 shrink-0 accent-[var(--color-ink)]"
+    />
   );
 }

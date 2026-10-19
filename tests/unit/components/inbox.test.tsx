@@ -193,6 +193,22 @@ describe("the inbox screen", () => {
     });
   });
 
+  it("selects every word that can still be enriched, and clears them again", async () => {
+    const user = userEvent.setup();
+    renderInbox();
+    await waitForEmptyInbox();
+    await capture(user, "空调");
+    await capture(user, "排队");
+
+    const selectAll = screen.getByRole("checkbox", { name: "Select all 2 words" });
+    await user.click(selectAll);
+    expect(await screen.findByText("2 selected")).toBeDefined();
+    expect((selectAll as HTMLInputElement).checked).toBe(true);
+
+    await user.click(selectAll);
+    expect(await screen.findByText("0 selected")).toBeDefined();
+  });
+
   it("skips a word that is already in the inbox and says so", async () => {
     const user = userEvent.setup();
     renderInbox();

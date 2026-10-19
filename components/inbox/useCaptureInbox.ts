@@ -24,6 +24,11 @@ export type InboxFilter = {
 
 const SEARCH_DEBOUNCE_MS = 140;
 
+/** Archived words and words already added to the vocabulary cannot be enriched again. */
+function isSelectable(item: CaptureItem): boolean {
+  return item.archivedAt === undefined && item.status !== "converted";
+}
+
 export function useCaptureInbox() {
   const { db, status, error } = useLexiDatabase();
   const version = useDataVersion();
@@ -150,10 +155,10 @@ export function useCaptureInbox() {
 
   const clearSelection = useCallback(() => setSelected(new Set()), []);
 
-  const selectAllVisible = useCallback(
-    () => setSelected(new Set(items.filter((item) => item.archivedAt === undefined).map((item) => item.id))),
-    [items],
-  );
+  const selectableIds = useMemo(() => items.filter(isSelectable).map((item) => item.id), [items]);
+
+  const selectAllVisible = useCallback(() => setSelected(new Set(selectableIds)), [selectableIds]);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
 
   const dismissSkipped = useCallback(() => setSkipped([]), []);
 
@@ -179,6 +184,8 @@ export function useCaptureInbox() {
     issues,
     skipped,
     dismissSkipped,
+    selectableCount: selectableIds.length,
+    allSelected,
     add,
     addMany,
     edit,
