@@ -32,6 +32,9 @@ export function isEnrichable(item: CaptureItem): boolean {
   return item.archivedAt === undefined && ENRICHABLE_STATUSES.has(item.status);
 }
 
+// Enough to give the model useful link targets without making the prompt unwieldy.
+const KNOWN_WORDS_IN_PROMPT = 300;
+
 export type EnrichmentPrompt = {
   text: string;
   itemCount: number;
@@ -42,7 +45,9 @@ export async function buildEnrichmentPrompt(
   db: LexiDatabase,
   captureIds: readonly EntityId[],
 ): Promise<DomainResult<EnrichmentPrompt>> {
-  const all = await db.run((stores) => stores.captureItems.all());
+  const [all, entries] = await db.read((stores) =>
+    Promise.all([stores.captureItems.all(), stores.languageEntries.all()]),
+  );
   const wanted = new Set(captureIds);
   const selected = all.filter((item) => wanted.has(item.id) && isEnrichable(item));
 
@@ -64,8 +69,14 @@ export async function buildEnrichmentPrompt(
     tags: [...item.tags],
   }));
 
+  const known = [
+    ...new Set(entries.filter((entry) => entry.language === "zh").map((entry) => entry.writtenForm)),
+  ]
+    .sort()
+    .slice(0, KNOWN_WORDS_IN_PROMPT);
+
   return ok({
-    text: buildPromptText(items),
+    text: buildPromptText(items, known),
     itemCount: items.length,
     captureIds: items.map((item) => item.captureId),
   });
@@ -157,27 +168,45 @@ export async function applyEnrichment(
     const existingEntries = await stores.languageEntries.all({ includeArchived: true });
 
     /*
-     * A concept is matched by its label and by the written form of any entry it
-     * already owns. Matching on the label alone lets a relationship target such
-     * as 空气 create a second concept for a word that already exists, because
-     * the first concept's label may be the English gloss instead.
+     * How a word finds its concept:
+     *   1. its Chinese written form matches a live Chinese entry: same word, same concept;
+     *   2. otherwise a placeholder labelled with that form (or with the label) is
+     *      adopted, which is what turns an earlier relationship target into a real link;
+     *   3. otherwise a new concept.
+     * The English label is never enough on its own: synonyms share glosses such
+     * as "to know", and merging on it silently dropped the second word. Forms are
+     * matched per language, because 丈夫 is "husband" in Chinese but "sturdy" in
+     * Japanese. Archived concepts are never adopted.
      */
     const conceptById = new Map(existingConcepts.map((concept) => [concept.id, concept] as const));
-    const conceptsByKey = new Map<string, Concept>(
-      existingConcepts.map((concept) => [concept.label.trim().toLowerCase(), concept] as const),
-    );
-
-    function rememberConcept(key: string, concept: Concept): void {
-      const normalized = key.trim().toLowerCase();
-      if (normalized && !conceptsByKey.has(normalized)) {
-        conceptsByKey.set(normalized, concept);
-      }
-    }
+    const liveEntryLanguages = new Map<EntityId, Map<LanguageCode, LanguageEntry>>();
+    const zhFormIndex = new Map<string, Concept>();
 
     for (const entry of existingEntries) {
       const concept = conceptById.get(entry.conceptId);
-      if (concept) rememberConcept(entry.writtenForm, concept);
+      if (!concept || concept.archivedAt !== undefined || entry.archivedAt !== undefined) continue;
+      const owned = liveEntryLanguages.get(entry.conceptId) ?? new Map<LanguageCode, LanguageEntry>();
+      owned.set(entry.language, entry);
+      liveEntryLanguages.set(entry.conceptId, owned);
+      if (entry.language === "zh" && !zhFormIndex.has(entry.writtenForm.trim())) {
+        zhFormIndex.set(entry.writtenForm.trim(), concept);
+      }
     }
+
+    const placeholderIndex = new Map<string, Concept>();
+    for (const concept of existingConcepts) {
+      if (concept.archivedAt !== undefined || liveEntryLanguages.has(concept.id)) continue;
+      const key = concept.label.trim().toLowerCase();
+      if (!placeholderIndex.has(key)) placeholderIndex.set(key, concept);
+    }
+
+    const nextExamplePosition = new Map<EntityId, number>();
+    for (const example of await stores.examples.all({ includeArchived: true })) {
+      const next = Math.max(nextExamplePosition.get(example.languageEntryId) ?? 0, example.position + 1);
+      nextExamplePosition.set(example.languageEntryId, next);
+    }
+
+    const adoptedConcepts = new Map<EntityId, Concept>();
 
     const newConcepts: Concept[] = [];
     const newEntries: LanguageEntry[] = [];
@@ -187,16 +216,7 @@ export async function applyEnrichment(
     const convertedCaptures: CaptureItem[] = [];
     const issues: DomainIssue[] = [];
 
-    function resolveConcept(
-      label: string,
-      tags: readonly string[],
-      notes: string,
-      path: string,
-    ): Concept | undefined {
-      const key = label.trim().toLowerCase();
-      const existing = conceptsByKey.get(key);
-      if (existing) return existing;
-
+    function createConcept(label: string, tags: readonly string[], notes: string, path: string): Concept | undefined {
       const parsed = validate(
         conceptSchema,
         {
@@ -214,10 +234,19 @@ export async function applyEnrichment(
         issues.push(...parsed.issues);
         return undefined;
       }
-      conceptsByKey.set(key, parsed.value);
       conceptById.set(parsed.value.id, parsed.value);
       newConcepts.push(parsed.value);
       return parsed.value;
+    }
+
+    /** A relationship target: an existing Chinese word, an existing placeholder, or a new placeholder. */
+    function resolveTarget(form: string, notes: string): Concept | undefined {
+      const key = form.trim();
+      const found = zhFormIndex.get(key) ?? placeholderIndex.get(key.toLowerCase());
+      if (found) return found;
+      const created = createConcept(key, [], notes, `concepts.${key}`);
+      if (created) placeholderIndex.set(key.toLowerCase(), created);
+      return created;
     }
 
     for (const result of response.results) {
@@ -235,16 +264,41 @@ export async function applyEnrichment(
 
       const zhEntry = result.entries.find((entry) => entry.language === "zh");
       const label = result.label?.trim() || zhEntry?.writtenForm.trim() || capture.sourceText;
-      const concept = resolveConcept(
-        label,
-        result.tags ?? capture.tags,
-        "",
-        `concepts.${label}`,
-      );
+
+      const zhForm = zhEntry?.writtenForm.trim();
+      let concept = zhForm ? zhFormIndex.get(zhForm) : undefined;
+
+      if (!concept) {
+        const placeholder =
+          (zhForm ? placeholderIndex.get(zhForm.toLowerCase()) : undefined) ??
+          placeholderIndex.get(label.toLowerCase());
+        if (placeholder) {
+          // Adopted: it stops being a placeholder and takes the real label.
+          for (const [key, value] of placeholderIndex) if (value.id === placeholder.id) placeholderIndex.delete(key);
+          const adopted = { ...placeholder, label, tags: normalizeTags(result.tags ?? capture.tags), updatedAt: at };
+          conceptById.set(adopted.id, adopted);
+          const pending = newConcepts.findIndex((item) => item.id === adopted.id);
+          if (pending >= 0) newConcepts[pending] = adopted;
+          else adoptedConcepts.set(adopted.id, adopted);
+          concept = adopted;
+        }
+      }
+
+      concept ??= createConcept(label, result.tags ?? capture.tags, "", `concepts.${label}`);
       if (!concept) continue;
+
+      const owned = liveEntryLanguages.get(concept.id) ?? new Map<LanguageCode, LanguageEntry>();
 
       const entriesByLanguage = new Map<LanguageCode, LanguageEntry>();
       for (const entry of result.entries) {
+        const existingEntry = owned.get(entry.language);
+        if (existingEntry) {
+          // The word was enriched before. Keep the entry and its review history;
+          // new examples below still attach to it.
+          entriesByLanguage.set(entry.language, existingEntry);
+          continue;
+        }
+
         const parsed = validate(
           languageEntrySchema,
           {
@@ -266,8 +320,10 @@ export async function applyEnrichment(
           continue;
         }
         entriesByLanguage.set(entry.language, parsed.value);
+        owned.set(entry.language, parsed.value);
+        liveEntryLanguages.set(concept.id, owned);
         newEntries.push(parsed.value);
-        rememberConcept(parsed.value.writtenForm, concept);
+        if (entry.language === "zh") zhFormIndex.set(parsed.value.writtenForm, concept);
 
         const state = validate(
           reviewStateSchema,
@@ -282,7 +338,6 @@ export async function applyEnrichment(
         }
       }
 
-      const positionByLanguage = new Map<LanguageCode, number>();
       for (const example of result.examples ?? []) {
         const host = entriesByLanguage.get(example.language);
         if (!host) {
@@ -296,8 +351,9 @@ export async function applyEnrichment(
           continue;
         }
 
-        const position = positionByLanguage.get(example.language) ?? 0;
-        positionByLanguage.set(example.language, position + 1);
+        // Continue after examples already stored or added earlier in this batch.
+        const position = nextExamplePosition.get(host.id) ?? 0;
+        nextExamplePosition.set(host.id, position + 1);
 
         const parsed = validate(
           exampleSchema,
@@ -322,12 +378,7 @@ export async function applyEnrichment(
       }
 
       for (const relationship of result.relationships ?? []) {
-        const target = resolveConcept(
-          relationship.targetWrittenForm,
-          [],
-          relationship.targetMeaning?.trim() ?? "",
-          `concepts.${relationship.targetWrittenForm}`,
-        );
+        const target = resolveTarget(relationship.targetWrittenForm, relationship.targetMeaning?.trim() ?? "");
         if (!target) continue;
         if (target.id === concept.id) continue;
 
@@ -364,7 +415,7 @@ export async function applyEnrichment(
       return fail(issues);
     }
 
-    await stores.concepts.putMany(newConcepts);
+    await stores.concepts.putMany([...newConcepts, ...adoptedConcepts.values()]);
     await stores.languageEntries.putMany(newEntries);
     await stores.examples.putMany(newExamples);
     await stores.relationships.putMany(newRelationships);
