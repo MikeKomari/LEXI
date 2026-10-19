@@ -1,19 +1,22 @@
 import type { LanguageCode } from "./profile";
 
 /*
- * Dashboard greetings, each in one of the three languages LEXI teaches. The
+ * Dashboard greetings, mostly in the three languages LEXI teaches, with a few
+ * in English for variety. The
  * pick depends on the time of day and on a three-hour window, so a reload
  * shows the same line and it only changes every few hours.
  */
 
 export type DayPeriod = "lateNight" | "morning" | "midday" | "afternoon" | "evening";
 
+export type GreetingLanguage = LanguageCode | "en";
+
 export type Greeting = {
-  language: LanguageCode;
+  language: GreetingLanguage;
   /** `{name}` is replaced with the profile name. */
   text: string;
-  /** English meaning, shown under the greeting. */
-  gloss: string;
+  /** English meaning, shown under the greeting. English lines have none. */
+  gloss?: string;
   /** Empty means it fits any time of day. */
   periods: readonly DayPeriod[];
 };
@@ -51,6 +54,15 @@ export const GREETINGS: readonly Greeting[] = [
   { language: "ko", text: "좋은 저녁이에요, {name}", gloss: "Good evening, {name}", periods: ["evening"] },
   { language: "ja", text: "お疲れさまです、{name}", gloss: "Thanks for your hard work today, {name}", periods: ["evening", "lateNight"] },
   { language: "ko", text: "오늘 하루 어땠어요, {name}?", gloss: "How was your day, {name}?", periods: ["evening"] },
+
+  // English
+  { language: "en", text: "Night owl, {name}?", periods: ["lateNight"] },
+  { language: "en", text: "Burning the midnight oil, {name}?", periods: ["lateNight"] },
+  { language: "en", text: "Morning, {name}. Coffee first?", periods: ["morning"] },
+  { language: "en", text: "A quick lunch-break round, {name}?", periods: ["midday"] },
+  { language: "en", text: "Evening, {name}. One more round?", periods: ["evening"] },
+  { language: "en", text: "Good to see you, {name}", periods: [] },
+  { language: "en", text: "Back for more, {name}?", periods: [] },
 
   // Any time: sayings about learning
   { language: "zh", text: "学而时习之，{name}", gloss: "Learn, and review it often, {name} (Analects)", periods: [] },

@@ -4,12 +4,13 @@ import { GREETINGS, dayPeriod, fillName, pickGreeting } from "@/lib/greetings";
 const HOUR = 60 * 60 * 1000;
 
 describe("dashboard greetings", () => {
-  it("has at least 25 lines across the three languages, each naming the reader", () => {
+  it("has at least 25 lines in zh, ja, ko and a few in English, each naming the reader", () => {
     expect(GREETINGS.length).toBeGreaterThanOrEqual(25);
-    expect(new Set(GREETINGS.map((greeting) => greeting.language))).toEqual(new Set(["zh", "ja", "ko"]));
+    expect(new Set(GREETINGS.map((greeting) => greeting.language))).toEqual(new Set(["zh", "ja", "ko", "en"]));
     for (const greeting of GREETINGS) {
       expect(greeting.text).toContain("{name}");
-      expect(greeting.gloss).toContain("{name}");
+      // Every non-English line carries an English gloss.
+      if (greeting.language !== "en") expect(greeting.gloss).toContain("{name}");
     }
   });
 

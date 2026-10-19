@@ -30,10 +30,14 @@ export function DashboardGreeting() {
       <h1 className="page-title">
         {greeting ? (
           <span
-            lang={LANGUAGE_TAG[greeting.language]}
+            lang={greeting.language === "en" ? "en" : LANGUAGE_TAG[greeting.language]}
             // Urbanist has no CJK glyphs, so Latin (the name) stays in the display
             // face and only the CJK characters fall through to the system font.
-            style={{ fontFamily: `var(--font-urbanist), var(--font-cjk-${greeting.language})` }}
+            style={
+              greeting.language === "en"
+                ? undefined
+                : { fontFamily: `var(--font-urbanist), var(--font-cjk-${greeting.language})` }
+            }
           >
             {fillName(greeting.text, name)}
           </span>
@@ -42,7 +46,7 @@ export function DashboardGreeting() {
         )}
       </h1>
       <p className="card-sub" title={`A new greeting every ${GREETING_WINDOW_HOURS} hours`}>
-        {greeting
+        {greeting && greeting.language !== "en" && greeting.gloss
           ? `${LANGUAGE_LABELS[greeting.language].label} · ${fillName(greeting.gloss, name)}`
           : "Three languages, one lexicon."}
       </p>
