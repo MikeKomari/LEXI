@@ -127,7 +127,7 @@ export async function listCaptureItems(
   db: LexiDatabase,
   filter: CaptureFilter = {},
 ): Promise<CaptureItem[]> {
-  const all = await db.run((stores) => stores.captureItems.all({ includeArchived: true }));
+  const all = await db.read((stores) => stores.captureItems.all({ includeArchived: true }));
   return all
     .filter((item) => matchesCaptureFilter(item, filter))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

@@ -23,6 +23,8 @@ export interface EntityRepository<T> {
   archive(id: EntityId, at: IsoTimestamp): Promise<void>;
   restore(id: EntityId): Promise<void>;
   count(options?: ArchiveOptions): Promise<number>;
+  /** Every record whose index value equals `key`, archived ones included. */
+  where(index: string, key: IDBValidKey): Promise<T[]>;
 }
 
 export interface ReviewStateRepository {
@@ -61,7 +63,14 @@ export type LexiStores = {
 };
 
 export interface LexiDatabase {
+  /** A readwrite transaction over every store. Use it for anything that writes. */
   run<T>(work: (stores: LexiStores) => Promise<T>): Promise<T>;
+  /**
+   * A readonly transaction. Readonly transactions run in parallel with each
+   * other, where readwrite ones queue behind one another, so screens that only
+   * list or count should use this. Writing inside it throws.
+   */
+  read<T>(work: (stores: LexiStores) => Promise<T>): Promise<T>;
   clear(): Promise<void>;
   close(): void;
 }
@@ -69,6 +78,8 @@ export interface LexiDatabase {
 export interface OpenOptions {
   name?: string;
   factory?: IDBFactory;
+  /** Called when a schema upgrade waits on another open tab. Opening continues once that tab lets go. */
+  onBlocked?: () => void;
 }
 
 export const DEFAULT_DATABASE_NAME = "lexi";
