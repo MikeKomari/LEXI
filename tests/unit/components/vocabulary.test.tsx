@@ -1,0 +1,94 @@
+import "fake-indexeddb/auto";
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { DatabaseProvider } from "@/components/DatabaseProvider";
+import { VocabularyScreen } from "@/components/vocabulary/VocabularyScreen";
+import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
+
+let databaseName: string;
+const AT = "2026-01-01T00:00:00.000Z";
+
+beforeAll(() => {
+  // jsdom has no matchMedia; report a wide screen so the panel docks.
+  window.matchMedia ??= ((query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+});
+
+async function seed() {
+  const db = await openLexiDatabase({ name: databaseName });
+  await db.run(async (stores) => {
+    const words: [string, string, string, string[]][] = [
+      ["study", "学习", "xuéxí", ["school"]],
+      ["student", "学生", "xuésheng", ["school"]],
+      ["tea", "茶", "chá", ["drink"]],
+    ];
+    for (const [label, form, reading, tags] of words) {
+      await stores.concepts.put({ id: `cpt_${label}`, label, notes: "", tags, createdAt: AT, updatedAt: AT });
+      await stores.languageEntries.put({
+        id: `ent_${label}`,
+        conceptId: `cpt_${label}`,
+        language: "zh",
+        writtenForm: form,
+        reading,
+        meaning: label,
+        notes: "",
+        createdAt: AT,
+        updatedAt: AT,
+      });
+    }
+  });
+  db.close();
+}
+
+beforeEach(async () => {
+  databaseName = `lexi-vocab-ui-${crypto.randomUUID()}`;
+  await seed();
+});
+
+afterEach(async () => {
+  cleanup();
+  await deleteLexiDatabase(databaseName);
+});
+
+function renderScreen() {
+  return render(
+    <DatabaseProvider databaseName={databaseName}>
+      <VocabularyScreen />
+    </DatabaseProvider>,
+  );
+}
+
+describe("the vocabulary screen", () => {
+  it("opens a word in the side panel and closes it with Escape", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: /学生/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    expect(await within(panel).findByRole("heading", { name: "student" })).toBeDefined();
+    expect(within(panel).getByText("学习")).toBeDefined();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("complementary", { name: "Word details" })).toBeNull();
+  });
+
+  it("moves to the next word with the arrow keys while the panel is open", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: /学生/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    await within(panel).findByRole("heading", { name: "student" });
+
+    // Rows sort by label: student, study, tea.
+    await user.keyboard("{ArrowDown}");
+    expect(await within(panel).findByRole("heading", { name: "study" })).toBeDefined();
+  });
+
+});
