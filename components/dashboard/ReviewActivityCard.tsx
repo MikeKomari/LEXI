@@ -58,19 +58,24 @@ export function ReviewActivityCard({ dueNow }: { dueNow: number | undefined }) {
           <SegmentedPills options={RANGES} value={range} label="Review activity range" onChange={setRange} />
         </div>
       }
-      className="relative"
     >
-      <div className="stat-bubble w-fit md:absolute md:right-[var(--card-padding)] md:top-[84px]">
-        <p className="stat-value">{reviewedToday}</p>
-        <p className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
-          reviewed today{dueNow !== undefined ? ` · ${dueNow} due` : ""}
-        </p>
-      </div>
+      <dl className="flex flex-wrap gap-x-[var(--space-8)] gap-y-[var(--space-2)]">
+        <div className="flex items-baseline gap-[var(--space-2)]">
+          <dt className="order-2 text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">reviewed today</dt>
+          <dd className="stat-value order-1">{reviewedToday}</dd>
+        </div>
+        {dueNow !== undefined && (
+          <div className="flex items-baseline gap-[var(--space-2)]">
+            <dt className="order-2 text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">due now</dt>
+            <dd className="stat-value order-1">{dueNow}</dd>
+          </div>
+        )}
+      </dl>
 
       {!days ? (
         <div className="min-h-[180px]" aria-hidden="true" />
       ) : totalInRange === 0 ? (
-        <p className="card-sub flex min-h-[180px] items-center md:pr-[160px]">
+        <p className="card-sub flex min-h-[180px] items-center">
           No reviews in this range yet. Every rating you give in Review is logged here, per language.
         </p>
       ) : (
