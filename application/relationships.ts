@@ -108,7 +108,7 @@ export async function listRelationships(
   db: LexiDatabase,
   filter: RelationshipFilter = {},
 ): Promise<RelationshipRow[]> {
-  return db.run(async (stores) => {
+  return db.read(async (stores) => {
     const [relationships, concepts, entries] = await Promise.all([
       stores.relationships.all({ includeArchived: true }),
       stores.concepts.all({ includeArchived: true }),
@@ -152,7 +152,7 @@ export async function listRelationships(
 }
 
 export async function conceptOptions(db: LexiDatabase): Promise<ConceptOption[]> {
-  return db.run(async (stores) => {
+  return db.read(async (stores) => {
     const concepts = await stores.concepts.all();
     const entries = await stores.languageEntries.all();
 
@@ -181,7 +181,7 @@ export type RelationshipCounts = {
 };
 
 export async function relationshipCounts(db: LexiDatabase): Promise<RelationshipCounts> {
-  return db.run(async (stores) => {
+  return db.read(async (stores) => {
     const live = await stores.relationships.all();
 
     const counts = new Map<RelationshipType, number>();
