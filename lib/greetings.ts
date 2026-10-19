@@ -115,6 +115,8 @@ export function pickGreeting(date: Date): Greeting {
   return pool[(pool.indexOf(candidate) + 1) % pool.length]!;
 }
 
+/** Puts the name in. Without a name, the name and the comma before it are dropped. */
 export function fillName(template: string, name: string): string {
+  if (name === "") return template.replace(/\s*[,，、]\s*\{name\}/g, "").replaceAll("{name}", "");
   return template.replaceAll("{name}", name);
 }

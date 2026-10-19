@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LOCAL_PROFILE } from "@/lib/profile";
+import { useProfile } from "../useProfile";
 import { GREETING_WINDOW_HOURS, fillName, pickGreeting, type Greeting } from "@/lib/greetings";
 import { LANGUAGE_LABELS, LANGUAGE_TAG } from "@/domain/language";
 
@@ -23,7 +23,7 @@ export function DashboardGreeting() {
     return () => clearInterval(timer);
   }, []);
 
-  const name = LOCAL_PROFILE.displayName;
+  const name = useProfile()?.name ?? "";
 
   return (
     <div className="flex flex-col gap-[var(--space-1)]">
@@ -42,7 +42,8 @@ export function DashboardGreeting() {
             {fillName(greeting.text, name)}
           </span>
         ) : (
-          name
+          // Holds the line height until the greeting is picked after mount.
+          name || " "
         )}
       </h1>
       <p className="card-sub" title={`A new greeting every ${GREETING_WINDOW_HOURS} hours`}>
