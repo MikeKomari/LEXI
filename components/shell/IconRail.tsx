@@ -17,6 +17,7 @@ const RAIL_ITEMS: readonly { href: string; label: string; icon: IconName; planne
   { href: "/review", label: "Review", icon: "review" },
   { href: "/lists", label: "Lists", icon: "lists", planned: true },
   { href: "/transfer", label: "Import and export", icon: "transfer", planned: true },
+  { href: "/guide", label: "How LEXI works", icon: "help" },
 ];
 
 type IconRailProps = {

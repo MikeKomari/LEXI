@@ -51,4 +51,13 @@ describe("dashboard greetings", () => {
   it("fills in the name", () => {
     expect(fillName("夜猫子，{name}？", "Mike")).toBe("夜猫子，Mike？");
   });
+
+  it("drops the name and its comma when there is no name", () => {
+    expect(fillName("夜猫子，{name}？", "")).toBe("夜猫子？");
+    expect(fillName("Morning, {name}. Coffee first?", "")).toBe("Morning. Coffee first?");
+    expect(fillName("継続は力なり、{name}", "")).toBe("継続は力なり");
+    for (const greeting of GREETINGS) {
+      expect(fillName(greeting.text, "")).not.toMatch(/\{name\}|[,，、]\s*[?？!！.]?$/);
+    }
+  });
 });
