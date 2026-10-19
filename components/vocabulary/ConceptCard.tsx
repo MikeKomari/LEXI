@@ -445,10 +445,10 @@ export const ConceptCard = memo(function ConceptCard({ row, db }: ConceptCardPro
                 <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
                   Relationships
                 </h3>
-                {detail.relationships.length === 0 ? (
+                {detail.relationships.length === 0 && detail.characterLinks.length === 0 ? (
                   <p className="card-sub">
-                    No typed relationships yet. Enrichment can add them, or you can add them from the
-                    Relationships screen.
+                    No links yet. They appear here automatically when an enrichment adds them or when
+                    another word shares a character with this one.
                   </p>
                 ) : (
                   <ul className="flex flex-col gap-[var(--space-2)]">
@@ -476,6 +476,27 @@ export const ConceptCard = memo(function ConceptCard({ row, db }: ConceptCardPro
                   </ul>
                 )}
 
+                {detail.characterLinks.length > 0 && (
+                  <div className="flex flex-col gap-[var(--space-2)]">
+                    <p className="card-sub">Shares characters with</p>
+                    <ul className="flex flex-wrap gap-[var(--space-2)]">
+                      {detail.characterLinks.map((link) => (
+                        <li
+                          key={link.conceptId}
+                          className="flex items-baseline gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] px-[var(--space-3)] py-[var(--space-2)]"
+                          title={`Shares ${link.shared.join(", ")}`}
+                        >
+                          <span lang="zh-Hans" className="cjk text-[length:var(--text-body)] font-[number:var(--weight-medium)]">
+                            {link.forms[0] ?? link.other.label}
+                          </span>
+                          <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+                            {link.other.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </>
           )}
