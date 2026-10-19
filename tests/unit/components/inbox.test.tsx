@@ -132,7 +132,7 @@ describe("the inbox screen", () => {
       expect(screen.queryByRole("checkbox", { name: "Select 收拾" })).toBeNull();
     });
 
-    await user.click(screen.getByRole("tab", { name: "Archived" }));
+    await user.click(screen.getByRole("radio", { name: "Archived" }));
     expect(await screen.findByRole("checkbox", { name: "Select 收拾" })).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Restore 收拾" }));
@@ -140,7 +140,7 @@ describe("the inbox screen", () => {
       expect(screen.queryByRole("checkbox", { name: "Select 收拾" })).toBeNull();
     });
 
-    await user.click(screen.getByRole("tab", { name: "All" }));
+    await user.click(screen.getByRole("radio", { name: "All" }));
     expect(await screen.findByRole("checkbox", { name: "Select 收拾" })).toBeDefined();
   });
 

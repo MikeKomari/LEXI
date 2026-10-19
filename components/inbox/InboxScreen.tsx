@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { CaptureRow } from "./CaptureRow";
 import { useCaptureInbox } from "./useCaptureInbox";
-import { CAPTURE_EVENT } from "../shell/AppShell";
+import { onFocusRequest } from "@/lib/focus-request";
 import { buildEnrichmentPrompt } from "@/application/enrichment";
 import { formatEnrichmentIssues } from "@/domain/enrichment";
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
@@ -43,13 +43,7 @@ export function InboxScreen() {
   const [promptMessage, setPromptMessage] = useState<string | null>(null);
   const [promptIssues, setPromptIssues] = useState<readonly string[]>([]);
 
-  useEffect(() => {
-    function focusComposer() {
-      composerRef.current?.focus();
-    }
-    window.addEventListener(CAPTURE_EVENT, focusComposer);
-    return () => window.removeEventListener(CAPTURE_EVENT, focusComposer);
-  }, []);
+  useEffect(() => onFocusRequest("capture", () => composerRef.current?.focus()), []);
 
   async function submitCapture() {
     const lines = draft

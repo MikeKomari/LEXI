@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppShell } from "@/components/shell/AppShell";
 import { RelationshipsScreen } from "@/components/relationships/RelationshipsScreen";
 
 export const metadata: Metadata = {
@@ -8,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function RelationshipsPage() {
-  return (
-    <AppShell>
-      <RelationshipsScreen />
-    </AppShell>
-  );
+  return <RelationshipsScreen />;
 }

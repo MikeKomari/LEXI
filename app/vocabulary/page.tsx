@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppShell } from "@/components/shell/AppShell";
 import { VocabularyScreen } from "@/components/vocabulary/VocabularyScreen";
 
 export const metadata: Metadata = {
@@ -8,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function VocabularyPage() {
-  return (
-    <AppShell>
-      <VocabularyScreen />
-    </AppShell>
-  );
+  return <VocabularyScreen />;
 }
