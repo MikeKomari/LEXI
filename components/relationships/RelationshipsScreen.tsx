@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { useLexiDatabase } from "../DatabaseProvider";
+import { useLiveQuery } from "../useLiveQuery";
 import type { LexiDatabase } from "@/application/repositories";
 import {
   archiveRelationship,
@@ -15,9 +16,9 @@ import {
   listRelationships,
   relationshipCounts,
   relationshipTypeOptions,
+  restoreRelationship,
   updateRelationship,
   type ConceptOption,
-  type RelationshipCounts,
   type RelationshipRow,
 } from "@/application/relationships";
 import { relationshipDescription } from "@/domain/relationships";
@@ -59,11 +60,11 @@ function Connector({ row }: { row: RelationshipRow }) {
 function RelationshipRowItem({
   row,
   db,
-  onChanged,
+  onRemoved,
 }: {
   row: RelationshipRow;
   db: LexiDatabase;
-  onChanged: () => void;
+  onRemoved: (row: RelationshipRow) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(row.relationship.note);
@@ -80,14 +81,13 @@ function RelationshipRowItem({
     }
     setEditing(false);
     setError("");
-    onChanged();
   };
 
   const remove = async () => {
     setBusy(true);
     await archiveRelationship(db, row.relationship.id);
     setBusy(false);
-    onChanged();
+    onRemoved(row);
   };
 
   return (
@@ -116,7 +116,7 @@ function RelationshipRowItem({
         </div>
         <Chip icon="relationships">{row.typeLabel}</Chip>
         {row.missingInverse && (
-          <span className="text-[length:var(--text-caption)] text-[color:var(--color-icon-tile-warm)]">
+          <span className="text-[length:var(--text-caption)] text-danger">
             Its {row.missingInverse} counterpart is missing.
           </span>
         )}
@@ -179,7 +179,7 @@ function RelationshipRowItem({
       )}
 
       {error && (
-        <p className="text-[length:var(--text-caption)] text-[color:var(--color-icon-tile-warm)]">
+        <p className="text-[length:var(--text-caption)] text-danger">
           {error}
         </p>
       )}
@@ -190,14 +190,11 @@ function RelationshipRowItem({
 export function RelationshipsScreen() {
   const { db, status, error: dbError } = useLexiDatabase();
 
-  const [rows, setRows] = useState<readonly RelationshipRow[]>([]);
-  const [counts, setCounts] = useState<RelationshipCounts | null>(null);
-  const [concepts, setConcepts] = useState<readonly ConceptOption[]>([]);
   const [typeFilter, setTypeFilter] = useState<RelationshipType | "all">("all");
   const [conceptFilter, setConceptFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [removed, setRemoved] = useState<RelationshipRow | null>(null);
 
   const [sourceId, setSourceId] = useState("");
   const [targetId, setTargetId] = useState("");
@@ -219,7 +216,6 @@ export function RelationshipsScreen() {
       } else {
         setAutoDetectMsg("No new word relationships detected among current vocabulary.");
       }
-      await load();
     } catch {
       setAutoDetectMsg("Failed to auto-detect relationships.");
     } finally {
@@ -232,22 +228,12 @@ export function RelationshipsScreen() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const load = useCallback(async () => {
-    if (!db) return;
-    const [nextRows, nextCounts, nextConcepts] = await Promise.all([
-      listRelationships(db, { type: typeFilter, conceptId: conceptFilter, query: debounced }),
-      relationshipCounts(db),
-      conceptOptions(db),
-    ]);
-    setRows(nextRows);
-    setCounts(nextCounts);
-    setConcepts(nextConcepts);
-    setLoading(false);
-  }, [db, typeFilter, conceptFilter, debounced]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data: rows = [], loading } = useLiveQuery(
+    (database) => listRelationships(database, { type: typeFilter, conceptId: conceptFilter, query: debounced }),
+    [typeFilter, conceptFilter, debounced],
+  );
+  const { data: counts } = useLiveQuery((database) => relationshipCounts(database), []);
+  const { data: concepts = [] } = useLiveQuery((database) => conceptOptions(database), []);
 
   // Keep the pickers pointing at concepts that exist.
   useEffect(() => {
@@ -277,7 +263,6 @@ export function RelationshipsScreen() {
 
     setFormError("");
     setNewNote("");
-    await load();
   };
 
   const notEnoughConcepts = !loading && concepts.length < 2;
@@ -326,7 +311,7 @@ export function RelationshipsScreen() {
             </p>
           )}
           {counts.missingInverse > 0 && (
-            <p className="text-[length:var(--text-caption)] text-[color:var(--color-icon-tile-warm)]">
+            <p className="text-[length:var(--text-caption)] text-danger">
               {counts.missingInverse} paired relationships have no counterpart yet.
             </p>
           )}
@@ -418,7 +403,7 @@ export function RelationshipsScreen() {
             </div>
 
             {formError && (
-              <p className="text-[length:var(--text-caption)] text-[color:var(--color-icon-tile-warm)]">
+              <p className="text-[length:var(--text-caption)] text-danger">
                 {formError}
               </p>
             )}
@@ -497,6 +482,22 @@ export function RelationshipsScreen() {
           </div>
         </div>
 
+        {removed && (
+          <p role="status" className="card-sub flex items-center gap-[var(--space-2)]">
+            Removed {removed.typeLabel.toLowerCase()} link.
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                if (db) void restoreRelationship(db, removed.relationship.id);
+                setRemoved(null);
+              }}
+            >
+              Undo
+            </button>
+          </p>
+        )}
+
         {loading && status === "opening" ? (
           <p className="card-sub">Opening your local database</p>
         ) : rows.length === 0 ? (
@@ -512,7 +513,7 @@ export function RelationshipsScreen() {
                 key={row.relationship.id}
                 row={row}
                 db={db!}
-                onChanged={() => void load()}
+                onRemoved={setRemoved}
               />
             ))}
           </div>

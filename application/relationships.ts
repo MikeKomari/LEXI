@@ -251,12 +251,17 @@ export async function createRelationship(
     if (!primary.ok) return primary;
 
     const existing = await stores.relationships.all({ includeArchived: true });
+    const symmetric = isSymmetric(primary.value.type);
     const duplicate = existing.find(
       (candidate) =>
         candidate.archivedAt === undefined &&
         candidate.type === primary.value.type &&
-        candidate.sourceConceptId === primary.value.sourceConceptId &&
-        candidate.targetConceptId === primary.value.targetConceptId,
+        ((candidate.sourceConceptId === primary.value.sourceConceptId &&
+          candidate.targetConceptId === primary.value.targetConceptId) ||
+          // A symmetric link reads the same both ways, so B→A duplicates A→B.
+          (symmetric &&
+            candidate.sourceConceptId === primary.value.targetConceptId &&
+            candidate.targetConceptId === primary.value.sourceConceptId)),
     );
 
     if (duplicate) {
