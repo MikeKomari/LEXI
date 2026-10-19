@@ -91,4 +91,16 @@ describe("the vocabulary screen", () => {
     expect(await within(panel).findByRole("heading", { name: "study" })).toBeDefined();
   });
 
+  it("groups words by tag", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByRole("button", { name: /学生/ });
+
+    await user.selectOptions(screen.getByLabelText("Group words"), "tag");
+    expect(screen.getByRole("button", { name: "school, 2 words" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "drink, 1 word" })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "school, 2 words" }));
+    expect(screen.queryByRole("button", { name: /学生/ })).toBeNull();
+  });
 });
