@@ -56,9 +56,11 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-028 — Implement the design token layer | Done | `tokens.css`, `app/globals.css` |
 | LEXI-029 — Build the application shell | Done | `components/shell/` |
 | LEXI-030 — Build the design component set | Done | `components/ui/`, `components/dashboard/` |
-| LEXI-031 — Compose the LEXI surface screens | Partial | Dashboard and Inbox exist; Vocabulary, Relationships and Review do not |
+| LEXI-031 — Compose the LEXI surface screens | Partial | All five screens exist. The Dashboard reads local data (`application/dashboard.ts`, `reviewActivity`) instead of placeholders; its list card shows next steps until LEXI-020 lands. Lists and Import · Export stay in the rail as unbuilt placeholders. |
+| LEXI-032 — Review log for activity history | Done | `reviewLog` store (TSD D-017), written by `recordReviewRating`; `tests/unit/application/review-session.test.ts`. Not yet in the backup envelope (LEXI-006). |
+| LEXI-033 — Automatic word links | Partial | Derived shared-character links on concept cards (TSD D-018, `domain/characters.ts`); link placeholders adopted by later enrichments (D-019); prompt lists stored words (D-020). Next: show links on the back of review cards. |
 | LEXI-009 to LEXI-011 — CSV migration | Not started | Unblocked by LEXI-001; mapping decisions still open |
-| LEXI-021 — Deterministic scheduler policy | Not started | `domain/review.ts` holds the state container only; the interval policy is still undefined |
+| LEXI-021 — Deterministic scheduler policy | Partial | `scheduleReview` in `domain/review.ts` is in use and tested; the queue holds due cards only, reviews before new cards, Chinese first on ties. The interval policy is not yet recorded in the TSD, and there is no daily new-card limit. |
 
 ## Ordered Work
 
