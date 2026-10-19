@@ -185,6 +185,21 @@
     background-color: var(--color-accent-pink-strong);
   }
 
+  .kbd {
+    display: inline-flex;
+    min-width: 22px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background-color: var(--color-surface-pill);
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-ink) 18%, transparent);
+    padding: 1px var(--space-2);
+    font-family: inherit;
+    font-size: var(--text-caption);
+    font-weight: var(--weight-medium);
+    line-height: 1.5;
+  }
+
   .chip {
     display: inline-flex;
     align-items: center;

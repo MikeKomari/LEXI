@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ClipboardPaste,
   ChevronRight,
+  CircleHelp,
   FolderOpen,
   Inbox,
   Infinity as InfinityGlyph,
@@ -55,6 +56,7 @@ const GLYPHS = {
   logo: InfinityGlyph,
   close: X,
   user: User,
+  help: CircleHelp,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof GLYPHS;

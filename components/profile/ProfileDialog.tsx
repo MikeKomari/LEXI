@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { NAME_MAX_LENGTH, ROLE_MAX_LENGTH, saveProfile, type Profile } from "@/lib/profile";
@@ -137,7 +138,15 @@ export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDial
           {welcome && " You can change it later from your avatar."}
         </p>
 
-        <div className="flex flex-wrap justify-end gap-[var(--space-2)]">
+        <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
+          {/* Keeps whatever was typed; on the welcome an empty name counts as a skip. */}
+          <Link
+            href="/guide"
+            onClick={() => (welcome ? finish({ name, role }) : onDone?.())}
+            className="mr-auto text-[length:var(--text-label)] text-[var(--color-ink-muted)] underline underline-offset-4 hover:text-[var(--color-ink)]"
+          >
+            {welcome ? "See how LEXI works" : "How LEXI works"}
+          </Link>
           <button
             type="button"
             className="pill pill-muted"
