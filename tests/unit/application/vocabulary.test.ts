@@ -6,11 +6,13 @@ import {
   addExample,
   collectTags,
   getConceptDetail,
+  groupVocabulary,
   listVocabulary,
   removeExample,
   updateConcept,
   updateEntry,
   vocabularyCounts,
+  type ConceptWithEntries,
 } from "@/application/vocabulary";
 import { parseEnrichmentResponse, ENRICHMENT_FORMAT, ENRICHMENT_VERSION } from "@/domain/enrichment";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
@@ -295,3 +297,48 @@ describe("examples per language", () => {
   });
 });
 
+describe("grouping vocabulary", () => {
+  const AT = "2026-10-12T09:00:00.000Z";
+  function row(id: string, label: string, zh: string, tags: string[], status: ConceptWithEntries["status"] = "new"): ConceptWithEntries {
+    return {
+      concept: { id, label, notes: "", tags, createdAt: AT, updatedAt: AT },
+      entries: [
+        { id: `${id}-zh`, conceptId: id, language: "zh", writtenForm: zh, reading: "", meaning: label, notes: "", createdAt: AT, updatedAt: AT },
+      ],
+      status,
+      due: true,
+    };
+  }
+  const rows = [
+    row("a", "school", "学校", ["school"], "review"),
+    row("b", "student", "学生", ["school", "people"], "learning"),
+    row("c", "life", "生活", [], "relearning"),
+    row("d", "tea", "茶", ["drink"]),
+  ];
+
+  it("puts a word under each of its tags, untagged last", () => {
+    const groups = groupVocabulary(rows, "tag");
+    expect(groups.map((group) => group.title)).toEqual(["drink", "people", "school", "No tag"]);
+    expect(groups.find((group) => group.title === "school")?.rows.map((r) => r.concept.id)).toEqual(["a", "b"]);
+  });
+
+  it("groups by review status in learning order, relearning with learning", () => {
+    const groups = groupVocabulary(rows, "status");
+    expect(groups.map((group) => [group.title, group.rows.length])).toEqual([
+      ["New", 1],
+      ["Learning", 2],
+      ["Review", 1],
+    ]);
+  });
+
+  it("groups words that share a character, largest first, loners last", () => {
+    const groups = groupVocabulary(rows, "character");
+    expect(groups.map((group) => group.title)).toEqual(["学", "生", "No shared character"]);
+    expect(groups[1]?.rows.map((r) => r.concept.id).sort()).toEqual(["b", "c"]);
+    expect(groups[2]?.rows.map((r) => r.concept.id)).toEqual(["d"]);
+  });
+
+  it("returns one group when not grouping", () => {
+    expect(groupVocabulary(rows, "none")).toHaveLength(1);
+  });
+});

@@ -3,15 +3,18 @@
 import { AnimatePresence, motion } from "motion/react";
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { ConceptPanel } from "./ConceptPanel";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
 import {
   collectTags,
+  groupVocabulary,
   listVocabulary,
   vocabularyCounts,
   type ConceptWithEntries,
+  type VocabularyGrouping,
 } from "@/application/vocabulary";
 import type { ReviewStatus } from "@/domain/entities";
 import { LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
@@ -19,6 +22,13 @@ import { onFocusRequest } from "@/lib/focus-request";
 
 const LANGUAGE_FILTERS = ["All", "Chinese", "Japanese", "Korean"] as const;
 type LanguageFilter = (typeof LANGUAGE_FILTERS)[number];
+
+const GROUPINGS: readonly { value: VocabularyGrouping; label: string }[] = [
+  { value: "none", label: "No grouping" },
+  { value: "tag", label: "Group by tag" },
+  { value: "status", label: "Group by review status" },
+  { value: "character", label: "Group by shared character" },
+];
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
   new: "New",
@@ -127,6 +137,8 @@ export function VocabularyScreen() {
   const [debounced, setDebounced] = useState("");
   const [language, setLanguage] = useState<LanguageCode | "all">("all");
   const [tag, setTag] = useState<string>("all");
+  const [grouping, setGrouping] = useState<VocabularyGrouping>("none");
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -160,7 +172,7 @@ export function VocabularyScreen() {
     [debounced, language, tag],
   );
 
-  const groups = useMemo(() => [{ key: "all", title: "All words", rows }], [rows]);
+  const groups = useMemo(() => groupVocabulary(rows, grouping), [rows, grouping]);
 
   /*
    * A thousand rows take a few hundred milliseconds to create. The first screen
@@ -186,6 +198,15 @@ export function VocabularyScreen() {
         listRef.current?.querySelector<HTMLButtonElement>(`[data-row="${CSS.escape(id)}"]`)?.focus(),
       );
     }
+  }
+
+  function toggleGroup(key: string) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }
 
   // Up and Down move through the rows and open each one, like a mail list.
@@ -282,6 +303,24 @@ export function VocabularyScreen() {
                 </select>
               </>
             )}
+            <label className="sr-only" htmlFor="vocabulary-grouping">
+              Group words
+            </label>
+            <select
+              id="vocabulary-grouping"
+              value={grouping}
+              onChange={(event) => {
+                setGrouping(event.target.value as VocabularyGrouping);
+                setCollapsed(new Set());
+              }}
+              className="rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
+            >
+              {GROUPINGS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div
@@ -308,12 +347,31 @@ export function VocabularyScreen() {
               (() => {
                 let rendered = 0;
                 return groups.map((group) => {
+                  const isCollapsed = collapsed.has(group.key);
                   const remaining = rowBudget - rendered;
                   const take = Math.max(0, Math.min(group.rows.length, remaining));
-                  rendered += take;
+                  if (!isCollapsed) rendered += take;
                   return (
                     <section key={group.key} aria-label={group.title}>
-                      {remaining > 0 && (
+                      {grouping !== "none" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(group.key)}
+                          aria-expanded={!isCollapsed}
+                          aria-label={`${group.title}, ${group.rows.length} ${group.rows.length === 1 ? "word" : "words"}`}
+                          className="sticky top-0 z-10 flex w-full items-center gap-[var(--space-2)] bg-[color:color-mix(in_srgb,var(--color-surface)_94%,transparent)] px-[var(--space-3)] py-[var(--space-2)] text-left backdrop-blur-sm"
+                        >
+                          <Icon name={isCollapsed ? "chevron-right" : "chevron-down"} size={16} />
+                          <span
+                            lang={grouping === "character" ? "zh-Hans" : undefined}
+                            className={`${grouping === "character" ? "cjk text-[length:var(--text-course-title)]" : "text-[length:var(--text-label)]"} font-[number:var(--weight-medium)]`}
+                          >
+                            {group.title}
+                          </span>
+                          <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{group.rows.length}</span>
+                        </button>
+                      )}
+                      {!isCollapsed && remaining > 0 && (
                         <ul>
                           {group.rows.slice(0, take).map((row) => (
                             <VocabRow key={row.concept.id} row={row} active={row.concept.id === selectedId} onSelect={select} />

@@ -391,3 +391,79 @@ export async function restoreExample(db: LexiDatabase, exampleId: EntityId): Pro
   await db.run((stores) => stores.examples.restore(exampleId));
 }
 
+export type VocabularyGrouping = "none" | "tag" | "status" | "character";
+
+export type VocabularyGroup = {
+  key: string;
+  title: string;
+  /** Shown next to the title, such as the shared character's words. */
+  hint?: string;
+  rows: ConceptWithEntries[];
+};
+
+const STATUS_GROUPS: readonly { key: string; title: string; statuses: readonly ReviewStatus[] }[] = [
+  { key: "new", title: "New", statuses: ["new"] },
+  { key: "learning", title: "Learning", statuses: ["learning", "relearning"] },
+  { key: "familiar", title: "Familiar", statuses: ["familiar"] },
+  { key: "review", title: "Review", statuses: ["review"] },
+  { key: "mastered", title: "Mastered", statuses: ["mastered"] },
+];
+
+/**
+ * Groups an already filtered, sorted list. A concept with several tags, or
+ * several shared characters, appears in each of its groups; group order is
+ * stable so the list does not jump while you work.
+ */
+export function groupVocabulary(
+  rows: readonly ConceptWithEntries[],
+  grouping: VocabularyGrouping,
+): VocabularyGroup[] {
+  if (grouping === "none") {
+    return [{ key: "all", title: "All words", rows: [...rows] }];
+  }
+
+  if (grouping === "status") {
+    return STATUS_GROUPS.map((group) => ({
+      key: group.key,
+      title: group.title,
+      rows: rows.filter((row) => group.statuses.includes(row.status)),
+    })).filter((group) => group.rows.length > 0);
+  }
+
+  if (grouping === "tag") {
+    const byTag = new Map<string, ConceptWithEntries[]>();
+    const untagged: ConceptWithEntries[] = [];
+    for (const row of rows) {
+      if (row.concept.tags.length === 0) untagged.push(row);
+      for (const tag of row.concept.tags) {
+        const list = byTag.get(tag) ?? [];
+        list.push(row);
+        byTag.set(tag, list);
+      }
+    }
+    const groups = [...byTag.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([tag, list]) => ({ key: `tag:${tag}`, title: tag, rows: list }));
+    if (untagged.length > 0) groups.push({ key: "tag:none", title: "No tag", rows: untagged });
+    return groups;
+  }
+
+  // Shared character: one group per Han character used by two or more of the listed words.
+  const index = buildCharacterIndex(rows.flatMap((row) => row.entries));
+  const rowById = new Map(rows.map((row) => [row.concept.id, row] as const));
+  const groups: VocabularyGroup[] = [];
+  const grouped = new Set<EntityId>();
+
+  for (const [char, owners] of index.byCharacter) {
+    if (owners.size < 2) continue;
+    const list = [...owners].map((id) => rowById.get(id)).filter((row): row is ConceptWithEntries => !!row);
+    list.sort((a, b) => a.concept.label.localeCompare(b.concept.label));
+    for (const row of list) grouped.add(row.concept.id);
+    groups.push({ key: `char:${char}`, title: char, rows: list });
+  }
+
+  groups.sort((a, b) => b.rows.length - a.rows.length || a.title.localeCompare(b.title));
+  const loners = rows.filter((row) => !grouped.has(row.concept.id));
+  if (loners.length > 0) groups.push({ key: "char:none", title: "No shared character", rows: loners });
+  return groups;
+}
