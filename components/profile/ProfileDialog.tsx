@@ -11,29 +11,38 @@ const FIELD_CLASS =
   "w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-body)] text-[var(--color-ink)]";
 
 type ProfileDialogProps = {
-  /** Called after the profile is saved or skipped. */
+  /** "welcome" on the first visit; "edit" when opened from the avatar. */
+  mode?: "welcome" | "edit";
+  initial?: Profile | null;
+  /** Called after the profile is saved, skipped or (when editing) cancelled. */
   onDone?: () => void;
 };
 
 /**
- * The first-visit welcome: asks for a name and what the person does. Skipping
- * saves an empty profile, so it does not ask again. It is a native modal
- * dialog, which traps focus and makes the page behind it inert.
+ * Asks for a name and what the person does. On the first visit it is the
+ * welcome, and skipping saves an empty profile so it does not ask again; from
+ * the avatar it edits the profile. It is a native modal dialog, which traps
+ * focus and makes the page behind it inert.
  */
-export function ProfileDialog({ onDone }: ProfileDialogProps) {
+export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDialogProps) {
+  const welcome = mode === "welcome";
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const nameId = useId();
   const roleId = useId();
-  const [name, setName] = useState("");
-  const [role, setRole] = useState("");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [role, setRole] = useState(initial?.role ?? "");
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || dialog.open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // jsdom and very old browsers have no showModal.
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
+    // The dialog is unmounted rather than closed, which skips the browser's own
+    // focus restore, so hand focus back to whatever opened it.
+    return () => opener?.focus();
   }, []);
 
   function finish(profile: Profile) {
@@ -45,10 +54,11 @@ export function ProfileDialog({ onDone }: ProfileDialogProps) {
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      // Escape counts as "Skip for now".
+      // Escape counts as "Skip for now" on the welcome and "Cancel" when editing.
       onCancel={(event) => {
         event.preventDefault();
-        finish({ name: "", role: "" });
+        if (welcome) finish({ name: "", role: "" });
+        else onDone?.();
       }}
       className="m-auto w-[calc(100%-2*var(--space-4))] max-w-[440px] bg-transparent p-0 text-[var(--color-ink)] backdrop:bg-black/35 backdrop:backdrop-blur-[2px]"
     >
@@ -67,10 +77,12 @@ export function ProfileDialog({ onDone }: ProfileDialogProps) {
             <Icon name="logo" size={20} />
           </span>
           <h2 id={titleId} className="card-title !text-[26px]">
-            Welcome to LEXI
+            {welcome ? "Welcome to LEXI" : "Your profile"}
           </h2>
           <p className="text-[length:var(--text-label)] text-[var(--color-ink-muted)]">
-            Learn Chinese first, with Japanese and Korean alongside. Before you start, how should LEXI greet you?
+            {welcome
+              ? "Learn Chinese first, with Japanese and Korean alongside. Before you start, how should LEXI greet you?"
+              : "LEXI uses your name in the dashboard greeting."}
           </p>
         </div>
 
@@ -122,14 +134,19 @@ export function ProfileDialog({ onDone }: ProfileDialogProps) {
         <p className="flex items-start gap-[var(--space-2)] text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
           <Icon name="lock" size={16} className="mt-px shrink-0" />
           Kept only in this browser, never in your vocabulary data or anywhere else.
+          {welcome && " You can change it later from your avatar."}
         </p>
 
         <div className="flex flex-wrap justify-end gap-[var(--space-2)]">
-          <button type="button" className="pill pill-muted" onClick={() => finish({ name: "", role: "" })}>
-            Skip for now
+          <button
+            type="button"
+            className="pill pill-muted"
+            onClick={() => (welcome ? finish({ name: "", role: "" }) : onDone?.())}
+          >
+            {welcome ? "Skip for now" : "Cancel"}
           </button>
           <button type="submit" className="pill pill-ink" disabled={name.trim() === ""}>
-            Get started
+            {welcome ? "Get started" : "Save"}
           </button>
         </div>
       </motion.form>
