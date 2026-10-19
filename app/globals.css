@@ -267,6 +267,20 @@
     }
   }
 
+  /*
+   * The browser skips layout and paint for rows outside the scrolled view, so a
+   * list of a thousand words stays smooth without a virtualisation library.
+   */
+  .vocab-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 52px;
+  }
+
+  /* content-visibility clips paint to the row, so the focus ring sits inside it. */
+  .vocab-row :focus-visible {
+    outline-offset: -2px;
+  }
+
   .rail {
     border-radius: var(--radius-pill);
     padding: var(--space-2);

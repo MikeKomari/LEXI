@@ -8,6 +8,8 @@ import {
   type Example,
   type LanguageEntry,
   type Relationship,
+  type ReviewState,
+  type ReviewStatus,
 } from "@/domain/entities";
 import { fail, issue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
@@ -26,6 +28,13 @@ export type VocabularyFilter = {
 export type ConceptWithEntries = {
   concept: Concept;
   entries: LanguageEntry[];
+  /**
+   * Review status of the Chinese entry, or of the first entry when there is no
+   * Chinese one. "new" when it has never been rated.
+   */
+  status: ReviewStatus;
+  /** Whether that entry is due now. */
+  due: boolean;
 };
 
 export type RelationshipView = {
@@ -87,12 +96,17 @@ export function conceptMatches(
 export async function listVocabulary(
   db: LexiDatabase,
   filter: VocabularyFilter = {},
+  options: { clock?: Clock } = {},
 ): Promise<ConceptWithEntries[]> {
+  const at = nowIso(options.clock);
+
   return db.read(async (stores) => {
-    const [concepts, entries] = await Promise.all([
+    const [concepts, entries, states] = await Promise.all([
       stores.concepts.all({ includeArchived: filter.includeArchived }),
       stores.languageEntries.all(),
+      stores.reviewStates.all(),
     ]);
+    const stateByEntry = new Map<EntityId, ReviewState>(states.map((state) => [state.languageEntryId, state]));
 
     const byConcept = new Map<EntityId, LanguageEntry[]>();
     for (const entry of entries) {
@@ -105,7 +119,17 @@ export async function listVocabulary(
     }
 
     return concepts
-      .map((concept) => ({ concept, entries: byConcept.get(concept.id) ?? [] }))
+      .map((concept): ConceptWithEntries => {
+        const own = byConcept.get(concept.id) ?? [];
+        const primary = own.find((entry) => entry.language === "zh") ?? own[0];
+        const state = primary ? stateByEntry.get(primary.id) : undefined;
+        return {
+          concept,
+          entries: own,
+          status: state?.status ?? "new",
+          due: state ? state.dueAt <= at : true,
+        };
+      })
       .filter((row) => row.entries.length > 0 && conceptMatches(row.concept, row.entries, filter))
       .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
   });
@@ -366,3 +390,4 @@ export async function vocabularyCounts(db: LexiDatabase): Promise<VocabularyCoun
 export async function restoreExample(db: LexiDatabase, exampleId: EntityId): Promise<void> {
   await db.run((stores) => stores.examples.restore(exampleId));
 }
+
