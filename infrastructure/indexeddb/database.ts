@@ -7,6 +7,7 @@ import {
   type LexiStores,
   type ListMembershipRepository,
   type OpenOptions,
+  type ReviewLogRepository,
   type ReviewStateRepository,
 } from "@/application/repositories";
 import type {
@@ -18,6 +19,7 @@ import type {
   List,
   ListMembership,
   Relationship,
+  ReviewLogEntry,
   ReviewState,
 } from "@/domain/entities";
 import type { EntityId, IsoTimestamp } from "@/domain/ids";
@@ -133,6 +135,22 @@ function entityRepository<T extends Archivable>(store: IDBObjectStore): EntityRe
   };
 }
 
+function reviewLogRepository(store: IDBObjectStore): ReviewLogRepository {
+  return {
+    async add(entry) {
+      await request(store.put(entry));
+      return entry;
+    },
+
+    async since(from) {
+      const range = IDBKeyRange.lowerBound(from);
+      return request<ReviewLogEntry[]>(
+        store.index("byReviewedAt").getAll(range) as IDBRequest<ReviewLogEntry[]>,
+      );
+    },
+  };
+}
+
 function reviewStateRepository(store: IDBObjectStore): ReviewStateRepository {
   return {
     async all() {
@@ -218,6 +236,7 @@ function buildStores(tx: IDBTransaction): LexiStores {
     reviewStates: reviewStateRepository(tx.objectStore("reviewStates")),
     listMemberships: listMembershipRepository(tx.objectStore("listMemberships")),
     legacyFieldSets: legacyFieldSetRepository(tx.objectStore("legacyFieldSets")),
+    reviewLog: reviewLogRepository(tx.objectStore("reviewLog")),
   };
 }
 
