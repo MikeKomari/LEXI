@@ -29,7 +29,7 @@ Implementation is authorized as of version 1.1 ([TSD.md](TSD.md) §11, D-001); t
 - Preserve unknown CSV data and never silently discard enrichment input.
 - Keep Chinese-first capture fast while making Chinese, Japanese, and Korean entries equally real in the domain model.
 - Keep review state per language entry, not per shared concept.
-- Use list/card UI first; graph work is not a prerequisite for relationship value.
+- Use list/table UI first; graph work is not a prerequisite for relationship value. A per-word graph lives in the detail panel (TSD D-022).
 - Choose a UI library only after project conventions and accessibility needs are inspected.
 
 ## Definition of Done
@@ -52,7 +52,8 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-016 — Build multilingual concept and entry editing | Done | `components/vocabulary/ConceptCard.tsx`, `updateConcept`, `updateEntry`; `tests/unit/application/vocabulary.test.ts`. Shared label and tags edit separately from each language entry, which carries its own written form, reading and meaning. |
 | LEXI-017 — Add multiple examples per language | Partial | `addExample` and `removeExample` with per-entry ordering and archive/restore, listed in `ConceptCard`. Missing: manual reordering, and round-tripping through JSON backup, which needs LEXI-006. |
 | LEXI-018 — Add typed relationship editing | Done | `/relationships` over `application/relationships.ts`. Browse and filter by type, concept or text; add by hand with the registry's symmetry, direction and self-link rules enforced by `validateRelationship`; a paired type writes both sides in one transaction and archives both together; editing the note or the type resyncs the pair. `tests/unit/application/relationships.test.ts` (22) and `tests/unit/components/relationships.test.tsx` (9). |
-| LEXI-019 — Add list and card browsing | Partial | `/vocabulary` with `listVocabulary`: filter by language, tag and free text across written forms, readings and meanings; concept cards show all three languages. Typed relationships browse and filter on `/relationships`. Missing: archive-state and due-status filters, which need LEXI-021; no archive filter in either screen yet. |
+| LEXI-019 — Add list and card browsing | Partial | `/vocabulary` is a compact table (zh/ja/ko forms, meaning, review status, due dot) with a detail side panel, filters by language, tag and text, and grouping by tag, review status or shared character (`groupVocabulary`); tested with 1000 words. Typed relationships browse and filter on `/relationships`. Missing: archive-state and due-status filters. |
+| LEXI-034 — Per-word link graph | Done | `components/vocabulary/ConceptGraph.tsx` in the word panel (TSD D-022); `tests/unit/components/vocabulary.test.tsx`. |
 | LEXI-028 — Implement the design token layer | Done | `tokens.css`, `app/globals.css` |
 | LEXI-029 — Build the application shell | Done | `components/shell/` |
 | LEXI-030 — Build the design component set | Done | `components/ui/`, `components/dashboard/` |
