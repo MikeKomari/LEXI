@@ -2,7 +2,8 @@
 
 import { Card } from "../ui/Card";
 import { ListCard } from "../ui/ListCard";
-import { RankedRow } from "../ui/RankedRow";
+import { DueRing } from "../ui/DueRing";
+import { SERIES_COLOR } from "../ui/ReviewActivityChart";
 import { useLiveQuery } from "../useLiveQuery";
 import { CoverageCard } from "./CoverageCard";
 import { DashboardGreeting } from "./DashboardGreeting";
@@ -82,13 +83,16 @@ export function DashboardScreen() {
             <CoverageCard summary={summary} />
 
             <Card title="Review debt" subtitle="Share of each language due now">
-              <div className="flex flex-col gap-[var(--space-5)]">
-                {LANGUAGES.map((language) => (
-                  <RankedRow
+              <div className="grid grid-cols-3 gap-[var(--space-3)] py-[var(--space-2)]">
+                {LANGUAGES.map((language, index) => (
+                  <DueRing
                     key={language.code}
-                    label={`${language.label} · ${summary?.byLanguage[language.code].due ?? 0} due`}
+                    index={index}
+                    label={language.label}
                     badge={language.nativeLabel}
+                    due={summary?.byLanguage[language.code].due ?? 0}
                     value={summary?.byLanguage[language.code].duePercent ?? 0}
+                    fill={SERIES_COLOR[language.code]}
                   />
                 ))}
               </div>
