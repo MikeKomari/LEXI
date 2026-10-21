@@ -44,6 +44,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   cleanup();
+  window.localStorage.clear();
   await deleteLexiDatabase(databaseName);
 });
 
@@ -138,6 +139,54 @@ describe("the review screen", () => {
     await screen.findByText("Card 1 of 3");
     await screen.findByRole("option", { name: "Drinks (2)" });
     await user.selectOptions(screen.getByLabelText("Study"), "lst_drinks");
+    await screen.findByText("Card 1 of 2");
+  });
+
+  it("asks for the word from its meaning in recall mode", async () => {
+    await seed(["茶"]);
+    const user = userEvent.setup();
+    renderReview();
+    await screen.findByText("Card 1 of 1");
+
+    await user.click(screen.getByRole("button", { name: /session settings/i }));
+    await user.click(screen.getByLabelText(/^Recall\./));
+
+    expect(await screen.findByText("meaning of 茶")).toBeDefined();
+    expect(screen.queryByText("茶")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(await screen.findByText("茶")).toBeDefined();
+  });
+
+  it("blanks the word in an example in context mode", async () => {
+    await seed(["茶"]);
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run((stores) =>
+      stores.examples.put({
+        id: "exm_1",
+        languageEntryId: "ent_茶",
+        text: "我要一杯茶。",
+        translation: "I would like a cup of tea.",
+        notes: "",
+        position: 0,
+        createdAt: AT,
+        updatedAt: AT,
+      }),
+    );
+    db.close();
+    window.localStorage.setItem("lexi-review-preferences", JSON.stringify({ direction: "context" }));
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("I would like a cup of tea.");
+    expect(screen.getByLabelText("blank").textContent).not.toContain("茶");
+    await user.keyboard(" ");
+    await waitFor(() => expect(screen.getByLabelText("blank").textContent).toBe("茶"));
+  });
+
+  it("brings in no more new cards than the daily setting allows", async () => {
+    await seed(["茶", "水", "饭"]);
+    window.localStorage.setItem("lexi-review-preferences", JSON.stringify({ newPerDay: 2 }));
+    renderReview();
     await screen.findByText("Card 1 of 2");
   });
 });
