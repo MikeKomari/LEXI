@@ -16,16 +16,12 @@ export default defineConfig({
     // below the core count because thirteen workers on eight cores starves the
     // jsdom files, and a starved open request stalls long enough to look like a
     // deadlock. The timeout is raised because a second-long test can legitimately
-    // exceed Vitest's five second default under load. Both leave a genuinely hung
-    // test failing, which is the point.
+    // exceed Vitest's five second default under load. The same goes for Testing
+    // Library's one second findBy and waitFor limit, raised in tests/setup.ts.
+    // All of them leave a genuinely hung test failing, which is the point.
     testTimeout: 20000,
     hookTimeout: 20000,
-    poolOptions: {
-      threads: {
-        maxThreads: 4,
-        minThreads: 1,
-      },
-    },
+    maxWorkers: 4,
   },
   resolve: {
     alias: {
