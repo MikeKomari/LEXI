@@ -8,6 +8,7 @@ import { CoverageCard } from "./CoverageCard";
 import { DashboardGreeting } from "./DashboardGreeting";
 import { ReviewActivityCard } from "./ReviewActivityCard";
 import { dashboardSummary } from "@/application/dashboard";
+import { listLists } from "@/application/lists";
 import { LANGUAGES } from "@/lib/profile";
 
 function plural(count: number, one: string, many: string): string {
@@ -16,7 +17,11 @@ function plural(count: number, one: string, many: string): string {
 
 export function DashboardScreen() {
   const { data: summary } = useLiveQuery((db) => dashboardSummary(db), []);
+  const { data: lists = [] } = useLiveQuery((db) => listLists(db), []);
   const zh = summary?.byLanguage.zh;
+  // Lists with the most cards waiting first, so the stack points at what to study.
+  const topLists = [...lists].filter((entry) => entry.size > 0).sort((a, b) => b.due - a.due).slice(0, 3);
+  const LIST_TINTS = ["tint-violet", "tint-warm-b", "tint-cool"];
 
   const nextSteps = summary
     ? [
@@ -92,13 +97,34 @@ export function DashboardScreen() {
           </div>
         </div>
 
-        <Card title="Next up" subtitle="Pick up where you left off">
-          <div className="flex flex-col gap-[var(--gutter)]">
-            {nextSteps.map((step, index) => (
-              <ListCard key={step.name} index={index} {...step} />
-            ))}
-          </div>
-        </Card>
+        <div className="flex flex-col gap-[var(--gutter)]">
+          <Card title="Next up" subtitle="Pick up where you left off">
+            <div className="flex flex-col gap-[var(--gutter)]">
+              {nextSteps.map((step, index) => (
+                <ListCard key={step.name} index={index} {...step} />
+              ))}
+            </div>
+          </Card>
+
+          {topLists.length > 0 && (
+            <Card title="Your lists" subtitle="Study one group at a time">
+              <div className="flex flex-col gap-[var(--gutter)]">
+                {topLists.map((entry, index) => (
+                  <ListCard
+                    key={entry.list.id}
+                    index={index}
+                    name={entry.list.name}
+                    description={entry.list.description || plural(entry.size, "word", "words")}
+                    meta={`${entry.due} due`}
+                    href={`/review?list=${encodeURIComponent(entry.list.id)}`}
+                    action={entry.due > 0 ? "Review" : "Open"}
+                    tint={LIST_TINTS[index % LIST_TINTS.length]!}
+                  />
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
       </div>
     </>
   );
