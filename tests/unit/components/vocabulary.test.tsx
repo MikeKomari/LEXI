@@ -155,3 +155,65 @@ describe("the vocabulary screen", () => {
     expect(await screen.findByRole("button", { name: /学生/ })).toBeDefined();
   });
 });
+
+describe("bulk edits in the vocabulary screen", () => {
+  function rowButtons(): HTMLButtonElement[] {
+    return [...document.querySelectorAll<HTMLButtonElement>("[data-row]")];
+  }
+
+  it("picks words instead of opening them, and shift-click picks a range", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByRole("button", { name: /学生/ });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const [first, , third] = rowButtons();
+    await user.click(first!);
+    expect(screen.queryByRole("complementary", { name: "Word details" })).toBeNull();
+    expect(first!.getAttribute("aria-pressed")).toBe("true");
+
+    await user.keyboard("{Shift>}");
+    await user.click(third!);
+    await user.keyboard("{/Shift}");
+    expect(rowButtons().every((button) => button.getAttribute("aria-pressed") === "true")).toBe(true);
+    expect(screen.getByText("3 words picked")).toBeDefined();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Bulk edit" })).toBeNull();
+    expect(rowButtons()[0]!.getAttribute("aria-pressed")).toBeNull();
+  });
+
+  it("archives the picked words and brings them all back with one undo", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByRole("button", { name: /学生/ });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(screen.getByRole("button", { name: /学生/ }));
+    await user.click(screen.getByRole("button", { name: /学习/ }));
+    await user.click(within(screen.getByRole("group", { name: "Bulk edit" })).getByRole("button", { name: "Archive" }));
+
+    await screen.findByText(/Archived 2 words/);
+    await waitFor(() => expect(rowButtons()).toHaveLength(1));
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(rowButtons()).toHaveLength(3));
+  });
+
+  it("tags every picked word, skipping ones that have the tag, and can undo it", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByRole("button", { name: /学生/ });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(screen.getByRole("button", { name: "Pick all 3 shown" }));
+    await user.type(screen.getByLabelText("Tag"), "drink");
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+
+    await screen.findByText('Added "drink" to 2 words.');
+    expect(await screen.findByRole("button", { name: /学生.*school · drink/ })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /学生.*school · drink/ })).toBeNull());
+  });
+});
