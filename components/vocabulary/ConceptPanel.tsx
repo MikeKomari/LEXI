@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
@@ -15,6 +16,7 @@ import {
   type ConceptDetail,
 } from "@/application/vocabulary";
 import type { LexiDatabase } from "@/application/repositories";
+import { addToList, listsForConcept, removeFromList } from "@/application/lists";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import type { Example, LanguageEntry } from "@/domain/entities";
 import type { DomainIssue } from "@/domain/errors";
@@ -37,6 +39,37 @@ function formKeys(save: () => void, cancel: () => void) {
       save();
     }
   };
+}
+
+/** One toggle per list. Lists themselves are made on the Lists screen. */
+function ListToggles({ db, conceptId }: { db: LexiDatabase; conceptId: string }) {
+  const { data: lists = [] } = useLiveQuery((database) => listsForConcept(database, conceptId), [conceptId]);
+
+  if (lists.length === 0) {
+    return (
+      <p className="card-sub">
+        No lists yet. <Link href="/lists" className="underline">Make one</Link> to study a group of words together.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="flex flex-wrap gap-[var(--space-2)]">
+      {lists.map(({ list, member }) => (
+        <li key={list.id}>
+          <button
+            type="button"
+            aria-pressed={member}
+            onClick={() => void (member ? removeFromList(db, list.id, conceptId) : addToList(db, list.id, [conceptId]))}
+            className={`pill h-8 text-[length:var(--text-caption)] ${member ? "pill-action" : "pill-muted"}`}
+          >
+            <Icon name={member ? "check" : "plus"} size={16} />
+            {list.name}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 type LinksListProps = {
@@ -385,6 +418,11 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
           ))}
         </ul>
       )}
+
+      <section className="flex flex-col gap-[var(--space-2)]">
+        <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Lists</h3>
+        <ListToggles db={db} conceptId={conceptId} />
+      </section>
 
       <section className="flex flex-col gap-[var(--space-2)]">
         <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Links</h3>
