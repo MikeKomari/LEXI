@@ -9,6 +9,7 @@ import {
   listMembershipSchema,
   listSchema,
   relationshipSchema,
+  reviewLogEntrySchema,
   reviewStateSchema,
   validate,
   type CaptureItem,
@@ -19,6 +20,7 @@ import {
   type List,
   type ListMembership,
   type Relationship,
+  type ReviewLogEntry,
   type ReviewState,
   type SchemaLike,
 } from "./entities";
@@ -42,10 +44,15 @@ export type Backup = {
   lists: List[];
   listMemberships: ListMembership[];
   legacyFieldSets: LegacyFieldSet[];
+  /**
+   * Every rating ever given. Added after version 1 shipped, so a file without
+   * it still reads as version 1 and restores with an empty history.
+   */
+  reviewLog: ReviewLogEntry[];
 };
 
-export type BackupInput = Omit<Backup, "format" | "schemaVersion"> &
-  Partial<Pick<Backup, "format" | "schemaVersion">>;
+export type BackupInput = Omit<Backup, "format" | "schemaVersion" | "reviewLog"> &
+  Partial<Pick<Backup, "format" | "schemaVersion" | "reviewLog">>;
 
 const envelopeSchema = z.object({
   format: z.string(),
@@ -69,6 +76,7 @@ export function createBackup(input: BackupInput): Backup {
     lists: [...input.lists],
     listMemberships: [...input.listMemberships],
     legacyFieldSets: [...input.legacyFieldSets],
+    reviewLog: [...(input.reviewLog ?? [])],
   };
 }
 
@@ -138,6 +146,7 @@ export function parseBackup(raw: unknown): DomainResult<Backup> {
     ["lists", listSchema],
     ["listMemberships", listMembershipSchema],
     ["legacyFieldSets", legacyFieldSetSchema],
+    ["reviewLog", reviewLogEntrySchema],
   ];
 
   const parsed: Record<string, unknown[]> = {};
@@ -173,6 +182,7 @@ export function parseBackup(raw: unknown): DomainResult<Backup> {
   const lists = parsed.lists as List[];
   const listMemberships = parsed.listMemberships as ListMembership[];
   const legacyFieldSets = parsed.legacyFieldSets as LegacyFieldSet[];
+  const reviewLog = parsed.reviewLog as ReviewLogEntry[];
 
   const conceptIds = new Set(concepts.map((entry) => entry.id));
   const entryIds = new Set(languageEntries.map((entry) => entry.id));
@@ -186,6 +196,7 @@ export function parseBackup(raw: unknown): DomainResult<Backup> {
     relationships,
     lists,
     captureItems,
+    reviewLog,
   })) {
     const repeated = duplicates((items as readonly { id: string }[]).map((item) => item.id));
     for (const id of repeated) {
@@ -275,6 +286,7 @@ export function parseBackup(raw: unknown): DomainResult<Backup> {
       lists,
       listMemberships,
       legacyFieldSets,
+      reviewLog,
     }),
   );
 }

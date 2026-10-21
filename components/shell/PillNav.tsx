@@ -16,6 +16,8 @@ export const NAV_ITEMS: readonly { href: string; label: string; mobileOnly?: boo
   { href: "/vocabulary", label: "Vocabulary" },
   { href: "/relationships", label: "Links", mobileOnly: true },
   { href: "/review", label: "Review" },
+  { href: "/lists", label: "Lists", mobileOnly: true },
+  { href: "/transfer", label: "Backup", mobileOnly: true },
 ];
 
 type PillNavProps = {

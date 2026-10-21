@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
@@ -114,5 +114,44 @@ describe("the vocabulary screen", () => {
 
     await user.click(within(graph).getByRole("button", { name: /学习, study/ }));
     expect(await within(panel).findByRole("heading", { name: "study" })).toBeDefined();
+  });
+
+  it("adds the open word to a list from the panel", async () => {
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run((stores) =>
+      stores.lists.put({ id: "lst_school", name: "School", description: "", createdAt: AT, updatedAt: AT }),
+    );
+    db.close();
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: /学生/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    const toggle = await within(panel).findByRole("button", { name: "School" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(within(panel).getByRole("button", { name: "School" }).getAttribute("aria-pressed")).toBe("true"),
+    );
+  });
+
+  it("archives the open word with an undo, and lists it under Archived", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: /学生/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    await user.click(await within(panel).findByRole("button", { name: "Archive student" }));
+
+    await screen.findByText(/Archived student/);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /学生/ })).toBeNull());
+
+    await user.selectOptions(screen.getByLabelText("Show"), "archived");
+    expect(await screen.findByRole("button", { name: /学生/ })).toBeDefined();
+
+    await user.selectOptions(screen.getByLabelText("Show"), "active");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: /学生/ })).toBeDefined();
   });
 });

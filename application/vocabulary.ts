@@ -15,14 +15,19 @@ import { fail, issue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { LanguageCode } from "@/domain/language";
 import { relationshipLabel } from "@/domain/relationships";
+import { isTricky } from "@/domain/review";
 import { buildCharacterIndex, characterLinksFor, type CharacterLink } from "@/domain/characters";
 import type { Clock, IdSource } from "./capture";
+
+/** Which words a list shows: live ones, ones with a card due now, ones you keep forgetting, or archived ones. */
+export type VocabularyShow = "active" | "due" | "tricky" | "archived";
 
 export type VocabularyFilter = {
   query?: string;
   language?: LanguageCode | "all";
   tag?: string | "all";
   includeArchived?: boolean;
+  show?: VocabularyShow;
 };
 
 export type ConceptWithEntries = {
@@ -102,9 +107,12 @@ export async function listVocabulary(
 ): Promise<ConceptWithEntries[]> {
   const at = nowIso(options.clock);
 
+  const show = filter.show ?? "active";
+  const includeArchived = filter.includeArchived || show === "archived";
+
   return db.read(async (stores) => {
     const [concepts, entries, states] = await Promise.all([
-      stores.concepts.all({ includeArchived: filter.includeArchived }),
+      stores.concepts.all({ includeArchived }),
       stores.languageEntries.all(),
       stores.reviewStates.all(),
     ]);
@@ -132,7 +140,15 @@ export async function listVocabulary(
           due: state ? state.dueAt <= at : true,
         };
       })
-      .filter((row) => row.entries.length > 0 && conceptMatches(row.concept, row.entries, filter))
+      .filter((row) => {
+        if (show === "archived" && row.concept.archivedAt === undefined) return false;
+        // Any of the word's languages being due counts, since each is reviewed on its own.
+        if (show === "due" && !row.entries.some((entry) => (stateByEntry.get(entry.id)?.dueAt ?? at) <= at)) {
+          return false;
+        }
+        if (show === "tricky" && !row.entries.some((entry) => isTricky(stateByEntry.get(entry.id)))) return false;
+        return row.entries.length > 0 && conceptMatches(row.concept, row.entries, { ...filter, includeArchived });
+      })
       .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
   });
 }
@@ -259,6 +275,15 @@ export async function updateConcept(
   });
 }
 
+/** Archives a word: it leaves the list, review and lists, and keeps everything for a restore. */
+export async function archiveConcept(db: LexiDatabase, conceptId: EntityId, options: { clock?: Clock } = {}) {
+  await db.run((stores) => stores.concepts.archive(conceptId, nowIso(options.clock)));
+}
+
+export async function restoreConcept(db: LexiDatabase, conceptId: EntityId) {
+  await db.run((stores) => stores.concepts.restore(conceptId));
+}
+
 export async function updateEntry(
   db: LexiDatabase,
   entryId: EntityId,
@@ -352,6 +377,35 @@ export async function removeExample(
   options: { clock?: Clock } = {},
 ): Promise<void> {
   await db.run((stores) => stores.examples.archive(exampleId, nowIso(options.clock)));
+}
+
+/**
+ * Moves a live example up (-1) or down (+1) among its entry's live examples.
+ * The first example is the one review cards show, so order matters.
+ * Positions are renumbered from zero; archived examples keep theirs.
+ */
+export async function moveExample(
+  db: LexiDatabase,
+  exampleId: EntityId,
+  offset: -1 | 1,
+  options: { clock?: Clock } = {},
+): Promise<void> {
+  const at = nowIso(options.clock);
+  await db.run(async (stores) => {
+    const example = await stores.examples.find(exampleId);
+    if (!example) return;
+    const ordered = (await stores.examples.where("byEntry", example.languageEntryId))
+      .filter((item) => item.archivedAt === undefined)
+      .sort((a, b) => a.position - b.position);
+    const from = ordered.findIndex((item) => item.id === exampleId);
+    const to = from + offset;
+    if (from < 0 || to < 0 || to >= ordered.length) return;
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved!);
+    await stores.examples.putMany(
+      ordered.map((item, position) => (item.position === position ? item : { ...item, position, updatedAt: at })),
+    );
+  });
 }
 
 export type VocabularyCounts = {
@@ -471,3 +525,33 @@ export function groupVocabulary(
   if (loners.length > 0) groups.push({ key: "char:none", title: "No shared character", rows: loners });
   return groups;
 }
+
+export type TrickyWord = {
+  concept: Concept;
+  entry: LanguageEntry;
+  lapses: number;
+};
+
+/** Entries you keep forgetting, most lapses first. One row per entry, since each language is reviewed on its own. */
+export async function listTrickyWords(db: LexiDatabase, limit = Number.POSITIVE_INFINITY): Promise<TrickyWord[]> {
+  return db.read(async (stores) => {
+    const [concepts, entries, states] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.reviewStates.all(),
+    ]);
+    const conceptById = new Map(concepts.map((concept) => [concept.id, concept]));
+    const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+    const rows: TrickyWord[] = [];
+    for (const state of states) {
+      if (!isTricky(state)) continue;
+      const entry = entryById.get(state.languageEntryId);
+      const concept = entry && conceptById.get(entry.conceptId);
+      if (entry && concept) rows.push({ concept, entry, lapses: state.lapses });
+    }
+    return rows
+      .sort((a, b) => b.lapses - a.lapses || a.concept.label.localeCompare(b.concept.label))
+      .slice(0, limit);
+  });
+}
+

@@ -1,13 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
 import { ListCard } from "../ui/ListCard";
 import { RankedRow } from "../ui/RankedRow";
 import { useLiveQuery } from "../useLiveQuery";
 import { CoverageCard } from "./CoverageCard";
 import { DashboardGreeting } from "./DashboardGreeting";
+import { ForecastCard } from "./ForecastCard";
 import { ReviewActivityCard } from "./ReviewActivityCard";
 import { dashboardSummary } from "@/application/dashboard";
+import { listLists } from "@/application/lists";
+import { reviewForecast } from "@/application/review";
+import { listTrickyWords } from "@/application/vocabulary";
+import { LANGUAGE_TAG } from "@/domain/language";
 import { LANGUAGES } from "@/lib/profile";
 
 function plural(count: number, one: string, many: string): string {
@@ -16,7 +23,13 @@ function plural(count: number, one: string, many: string): string {
 
 export function DashboardScreen() {
   const { data: summary } = useLiveQuery((db) => dashboardSummary(db), []);
+  const { data: lists = [] } = useLiveQuery((db) => listLists(db), []);
+  const { data: tricky = [] } = useLiveQuery((db) => listTrickyWords(db, 5), []);
+  const { data: forecast } = useLiveQuery((db) => reviewForecast(db), []);
   const zh = summary?.byLanguage.zh;
+  // Lists with the most cards waiting first, so the stack points at what to study.
+  const topLists = [...lists].filter((entry) => entry.size > 0).sort((a, b) => b.due - a.due).slice(0, 3);
+  const LIST_TINTS = ["tint-violet", "tint-warm-b", "tint-cool"];
 
   const nextSteps = summary
     ? [
@@ -73,6 +86,7 @@ export function DashboardScreen() {
       <div className="grid gap-[var(--gutter)] lg:grid-cols-3">
         <div className="flex flex-col gap-[var(--gutter)] lg:col-span-2">
           <ReviewActivityCard dueNow={summary?.dueNow} />
+          <ForecastCard forecast={forecast} />
 
           <div className="grid gap-[var(--gutter)] md:grid-cols-2">
             <CoverageCard summary={summary} />
@@ -92,13 +106,59 @@ export function DashboardScreen() {
           </div>
         </div>
 
-        <Card title="Next up" subtitle="Pick up where you left off">
-          <div className="flex flex-col gap-[var(--gutter)]">
-            {nextSteps.map((step, index) => (
-              <ListCard key={step.name} index={index} {...step} />
-            ))}
-          </div>
-        </Card>
+        <div className="flex flex-col gap-[var(--gutter)]">
+          <Card title="Next up" subtitle="Pick up where you left off">
+            <div className="flex flex-col gap-[var(--gutter)]">
+              {nextSteps.map((step, index) => (
+                <ListCard key={step.name} index={index} {...step} />
+              ))}
+            </div>
+          </Card>
+
+          {topLists.length > 0 && (
+            <Card title="Your lists" subtitle="Study one group at a time">
+              <div className="flex flex-col gap-[var(--gutter)]">
+                {topLists.map((entry, index) => (
+                  <ListCard
+                    key={entry.list.id}
+                    index={index}
+                    name={entry.list.name}
+                    description={entry.list.description || plural(entry.size, "word", "words")}
+                    meta={`${entry.due} due`}
+                    href={`/review?list=${encodeURIComponent(entry.list.id)}`}
+                    action={entry.due > 0 ? "Review" : "Open"}
+                    tint={LIST_TINTS[index % LIST_TINTS.length]!}
+                  />
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {tricky.length > 0 && (
+            <Card
+              title="Tricky words"
+              subtitle="Cards you have forgotten three times or more"
+              control={
+                <Link href="/review?list=tricky" className="pill pill-action h-8 text-[length:var(--text-caption)]">
+                  Study them
+                  <Icon name="arrow-right" size={16} />
+                </Link>
+              }
+            >
+              <ul className="flex flex-col gap-[var(--space-2)]">
+                {tricky.map((row) => (
+                  <li key={row.entry.id} className="flex items-baseline gap-[var(--space-3)]">
+                    <span lang={LANGUAGE_TAG[row.entry.language]} className={`cjk-${row.entry.language} text-[length:var(--text-course-title)]`}>
+                      {row.entry.writtenForm}
+                    </span>
+                    <span className="card-sub min-w-0 flex-1 truncate">{row.concept.label}</span>
+                    <span className="chip">{plural(row.lapses, "lapse", "lapses")}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
       </div>
     </>
   );

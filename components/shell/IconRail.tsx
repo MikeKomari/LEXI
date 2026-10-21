@@ -7,16 +7,14 @@ import { useId } from "react";
 import { Icon, type IconName } from "../ui/Icon";
 import { ThemeToggle } from "./ThemeToggle";
 
-// `planned` screens are not built yet (LEXI-020, LEXI-006/007). They stay in the
-// rail as placeholders but are not prefetched, which only produced 404s.
-const RAIL_ITEMS: readonly { href: string; label: string; icon: IconName; planned?: boolean }[] = [
+const RAIL_ITEMS: readonly { href: string; label: string; icon: IconName }[] = [
   { href: "/inbox", label: "Inbox", icon: "inbox" },
   { href: "/enrich", label: "Enrich", icon: "enrich" },
   { href: "/vocabulary", label: "Vocabulary", icon: "vocabulary" },
   { href: "/relationships", label: "Relationships", icon: "relationships" },
   { href: "/review", label: "Review", icon: "review" },
-  { href: "/lists", label: "Lists", icon: "lists", planned: true },
-  { href: "/transfer", label: "Import and export", icon: "transfer", planned: true },
+  { href: "/lists", label: "Lists", icon: "lists" },
+  { href: "/transfer", label: "Import and export", icon: "transfer" },
   { href: "/guide", label: "How LEXI works", icon: "help" },
 ];
 
@@ -49,7 +47,6 @@ export function IconRail({ onCapture }: IconRailProps) {
             )}
             <Link
               href={item.href}
-              prefetch={item.planned ? false : undefined}
               aria-label={item.label}
               title={item.label}
               aria-current={isActive ? "page" : undefined}
