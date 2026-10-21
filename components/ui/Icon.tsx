@@ -26,6 +26,7 @@ import {
   Sun,
   Upload,
   User,
+  Volume2,
   X,
   createLucideIcon,
   type LucideIcon,
@@ -72,6 +73,7 @@ const GLYPHS = {
   help: CircleHelp,
   download: Download,
   upload: Upload,
+  volume: Volume2,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof GLYPHS;

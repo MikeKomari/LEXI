@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
+import { SpeakButton } from "../ui/SpeakButton";
 import { useLiveQuery } from "../useLiveQuery";
 import { ConceptGraph, type GraphNode } from "./ConceptGraph";
 import {
@@ -394,10 +395,11 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-baseline gap-x-[var(--space-3)]">
+                <div className="flex flex-wrap items-center gap-x-[var(--space-3)]">
                   <span lang={LANGUAGE_TAG[language]} className={`cjk-${language} text-[length:var(--text-card-title)] font-[number:var(--weight-medium)] leading-snug`}>
                     {entry.writtenForm}
                   </span>
+                  <SpeakButton text={entry.writtenForm} language={language} />
                   <span className="text-[length:var(--text-label)] text-[var(--color-ink-muted)]">{entry.reading}</span>
                   {entry.meaning && entry.meaning !== concept.label && (
                     <span className="text-[length:var(--text-label)]">{entry.meaning}</span>
@@ -464,6 +466,7 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
                     </p>
                     {example.translation && <p className="card-sub">{example.translation}</p>}
                   </div>
+                  {host && <SpeakButton text={example.text} language={host.language} />}
                   <button
                     type="button"
                     onClick={async () => {
