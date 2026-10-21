@@ -198,6 +198,15 @@ export async function restoreList(db: LexiDatabase, listId: EntityId) {
 
 /** Appends words to the end of a list. Words already in it stay where they are. */
 export async function addToList(db: LexiDatabase, listId: EntityId, conceptIds: readonly EntityId[]): Promise<number> {
+  return (await appendToList(db, listId, conceptIds)).length;
+}
+
+/** Like addToList, but returns the words it added, so the caller can undo exactly those. */
+export async function appendToList(
+  db: LexiDatabase,
+  listId: EntityId,
+  conceptIds: readonly EntityId[],
+): Promise<EntityId[]> {
   return db.run(async (stores) => {
     const existing = await stores.listMemberships.forList(listId);
     const present = new Set(existing.map((membership) => membership.targetId));
@@ -209,7 +218,7 @@ export async function addToList(db: LexiDatabase, listId: EntityId, conceptIds: 
       added.push({ listId, targetId: conceptId, targetType: "concept", position: position++ });
     }
     await stores.listMemberships.putMany(added);
-    return added.length;
+    return added.map((membership) => membership.targetId);
   });
 }
 
