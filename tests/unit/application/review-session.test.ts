@@ -4,8 +4,10 @@ import { dashboardSummary } from "@/application/dashboard";
 import {
   bucketReviewLog,
   listReviewQueue,
+  rateEntry,
   recordReviewRating,
   reviewActivity,
+  undoRating,
 } from "@/application/review";
 import type { LanguageEntry, ReviewLogEntry } from "@/domain/entities";
 import type { LanguageCode } from "@/domain/language";
@@ -245,3 +247,33 @@ describe("the dashboard summary", () => {
     expect(summary.dueNow).toBe(3);
   });
 });
+
+describe("undoing a rating", () => {
+  it("puts the schedule back and removes the log row", async () => {
+    await seedTea();
+    await recordReviewRating(db, "ent_zh", "good", { clock, idSource: ids });
+    const before = await db.read((stores) => stores.reviewStates.find("ent_zh"));
+
+    const receipt = await rateEntry(db, "ent_zh", "again", { clock: () => LATER, idSource: ids });
+    expect(await undoRating(db, receipt)).toBe(true);
+
+    expect(await db.read((stores) => stores.reviewStates.find("ent_zh"))).toEqual(before);
+    expect(await db.read((stores) => stores.reviewLog.all())).toHaveLength(1);
+  });
+
+  it("removes the state a first rating created", async () => {
+    await seedTea();
+    const receipt = await rateEntry(db, "ent_ja", "good", { clock, idSource: ids });
+    expect(await undoRating(db, receipt)).toBe(true);
+    expect(await db.read((stores) => stores.reviewStates.find("ent_ja"))).toBeUndefined();
+  });
+
+  it("refuses once the card has been rated again", async () => {
+    await seedTea();
+    const receipt = await rateEntry(db, "ent_ko", "good", { clock, idSource: ids });
+    await recordReviewRating(db, "ent_ko", "easy", { clock: () => LATER, idSource: ids });
+    expect(await undoRating(db, receipt)).toBe(false);
+    expect(await db.read((stores) => stores.reviewLog.all())).toHaveLength(2);
+  });
+});
+

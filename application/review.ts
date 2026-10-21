@@ -202,12 +202,22 @@ export async function listReviewQueue(
   });
 }
 
-export async function recordReviewRating(
+/** What a rating changed, so it can be taken back. */
+export type RatingReceipt = {
+  languageEntryId: EntityId;
+  /** The state before the rating, or null when the entry had none stored. */
+  previous: ReviewState | null;
+  updated: ReviewState;
+  /** The review log row the rating wrote, or null when the entry was missing. */
+  logId: EntityId | null;
+};
+
+export async function rateEntry(
   db: LexiDatabase,
   languageEntryId: EntityId,
   rating: ReviewRating,
   options: { clock?: Clock; idSource?: IdSource } = {},
-): Promise<ReviewState> {
+): Promise<RatingReceipt> {
   const at = nowIso(options.clock);
 
   return db.run(async (stores) => {
@@ -220,9 +230,11 @@ export async function recordReviewRating(
     const updated = scheduleReview(current, rating, at);
     await stores.reviewStates.put(updated);
 
+    let logId: EntityId | null = null;
     if (entry) {
+      logId = createId("reviewLog", options.idSource);
       await stores.reviewLog.add({
-        id: createId("reviewLog", options.idSource),
+        id: logId,
         languageEntryId,
         language: entry.language,
         rating,
@@ -230,7 +242,34 @@ export async function recordReviewRating(
       });
     }
 
-    return updated;
+    return { languageEntryId, previous: existing ?? null, updated, logId };
+  });
+}
+
+export async function recordReviewRating(
+  db: LexiDatabase,
+  languageEntryId: EntityId,
+  rating: ReviewRating,
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<ReviewState> {
+  return (await rateEntry(db, languageEntryId, rating, options)).updated;
+}
+
+/**
+ * Takes a rating back: the schedule returns to what it was and the log row
+ * goes, in one transaction. It refuses when the entry has been rated again
+ * since, so an undo never overwrites a newer review.
+ */
+export async function undoRating(db: LexiDatabase, receipt: RatingReceipt): Promise<boolean> {
+  return db.run(async (stores) => {
+    const now = await stores.reviewStates.find(receipt.languageEntryId);
+    if (!now || now.lastReviewedAt !== receipt.updated.lastReviewedAt || now.dueAt !== receipt.updated.dueAt) {
+      return false;
+    }
+    if (receipt.previous) await stores.reviewStates.put(receipt.previous);
+    else await stores.reviewStates.remove(receipt.languageEntryId);
+    if (receipt.logId) await stores.reviewLog.remove(receipt.logId);
+    return true;
   });
 }
 

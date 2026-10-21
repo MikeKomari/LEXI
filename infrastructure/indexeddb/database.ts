@@ -158,6 +158,10 @@ function reviewLogRepository(store: IDBObjectStore): ReviewLogRepository {
       return putAll(store, entries);
     },
 
+    async remove(id) {
+      await request(store.delete(id));
+    },
+
     async since(from) {
       const range = IDBKeyRange.lowerBound(from);
       return request<ReviewLogEntry[]>(

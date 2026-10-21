@@ -189,4 +189,22 @@ describe("the review screen", () => {
     renderReview();
     await screen.findByText("Card 1 of 2");
   });
+
+  it("undoes the last rating and goes back to that card", async () => {
+    await seed(["茶", "水"]);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("Card 1 of 2");
+    await user.keyboard(" ");
+    await screen.findByText(/^meaning of/);
+    await user.keyboard("1");
+    await screen.findByText("Card 2 of 2");
+    await waitFor(async () => expect(await ratingCount()).toBe(1));
+
+    await user.click(screen.getByRole("button", { name: /undo last rating/i }));
+    await screen.findByText("Card 1 of 2");
+    await waitFor(async () => expect(await ratingCount()).toBe(0));
+  });
 });
+

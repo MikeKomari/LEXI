@@ -61,6 +61,7 @@ export interface ReviewLogRepository {
   all(): Promise<ReviewLogEntry[]>;
   add(entry: ReviewLogEntry): Promise<ReviewLogEntry>;
   putMany(entries: readonly ReviewLogEntry[]): Promise<ReviewLogEntry[]>;
+  remove(id: EntityId): Promise<void>;
   /** Entries reviewed at or after `from`, oldest first. */
   since(from: IsoTimestamp): Promise<ReviewLogEntry[]>;
   clear(): Promise<void>;
