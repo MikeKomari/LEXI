@@ -109,6 +109,26 @@ describe("a review session", () => {
     expect(await listReviewQueue(db, { conceptIds: [] }, { clock })).toEqual([]);
   });
 
+  it("caps brand-new cards per day, counting the ones already started today", async () => {
+    await seedTea();
+    const capped = await listReviewQueue(db, { newPerDay: 2 }, { clock });
+    expect(capped.map((item) => item.entry.id)).toEqual(["ent_zh", "ent_ja"]);
+
+    await recordReviewRating(db, "ent_zh", "again", { clock, idSource: ids });
+    // ent_zh is in rotation now and due again later; one new card is left for today.
+    const later = await listReviewQueue(db, { newPerDay: 2 }, { clock });
+    expect(later.map((item) => item.entry.id)).toEqual(["ent_ja"]);
+
+    expect(await listReviewQueue(db, { newPerDay: 0 }, { clock })).toEqual([]);
+  });
+
+  it("never caps reviews that are owed", async () => {
+    await seedTea();
+    await recordReviewRating(db, "ent_ko", "again", { clock, idSource: ids });
+    const queue = await listReviewQueue(db, { newPerDay: 0 }, { clock: () => LATER });
+    expect(queue.map((item) => item.entry.id)).toEqual(["ent_ko"]);
+  });
+
   it("carries the concept's other languages for the back of the card", async () => {
     await seedTea();
     const [first] = await listReviewQueue(db, { language: "zh" }, { clock });
