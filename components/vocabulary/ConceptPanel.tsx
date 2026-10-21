@@ -11,6 +11,7 @@ import {
   addExample,
   archiveConcept,
   getConceptDetail,
+  moveExample,
   restoreConcept,
   removeExample,
   restoreExample,
@@ -493,6 +494,9 @@ export function ConceptPanel({
           <ul className="flex flex-col gap-[var(--space-2)]">
             {detail.examples.map((example) => {
               const host = detail.entries.find((entry) => entry.id === example.languageEntryId);
+              // Order only means something among one entry's examples: the first is the one cards show.
+              const peers = detail.examples.filter((item) => item.languageEntryId === example.languageEntryId);
+              const rank = peers.indexOf(example);
               return (
                 <li key={example.id} className="flex items-start gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]">
                   <div className="min-w-0 flex-1">
@@ -502,6 +506,30 @@ export function ConceptPanel({
                     {example.translation && <p className="card-sub">{example.translation}</p>}
                   </div>
                   {host && <SpeakButton text={example.text} language={host.language} />}
+                  {peers.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={rank === 0}
+                        onClick={() => void moveExample(db, example.id, -1)}
+                        className="icon-button h-7 w-7 shrink-0 disabled:opacity-30"
+                        aria-label={`Move the example "${example.text}" up`}
+                        title="Move up"
+                      >
+                        <Icon name="chevron-up" size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rank === peers.length - 1}
+                        onClick={() => void moveExample(db, example.id, 1)}
+                        className="icon-button h-7 w-7 shrink-0 disabled:opacity-30"
+                        aria-label={`Move the example "${example.text}" down`}
+                        title="Move down"
+                      >
+                        <Icon name="chevron-down" size={16} />
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={async () => {
