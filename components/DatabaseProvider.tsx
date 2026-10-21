@@ -60,8 +60,11 @@ export function DatabaseProvider({ children, databaseName }: DatabaseProviderPro
           ...database,
           async run(work) {
             const result = await database.run(work);
-            bump();
-            channel?.postMessage("changed");
+            // A write can finish after this provider unmounted and closed the channel.
+            if (!cancelled) {
+              bump();
+              channel?.postMessage("changed");
+            }
             return result;
           },
         };
