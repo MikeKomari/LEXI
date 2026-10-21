@@ -310,7 +310,11 @@ export function GuideScreen() {
               </li>
               <li className="flex gap-[var(--space-2)]">
                 <Icon name="archive" size={16} className="mt-0.5 shrink-0" />
-                Clearing this site&apos;s data in your browser deletes them. Backup and restore is on the way.
+                Clearing this site&apos;s data in your browser deletes them, so download a backup now and then from{" "}
+                <Link href="/transfer" className="underline">
+                  Import and export
+                </Link>
+                .
               </li>
               <li className="flex gap-[var(--space-2)]">
                 <Icon name="user" size={16} className="mt-0.5 shrink-0" />

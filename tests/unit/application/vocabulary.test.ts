@@ -4,11 +4,15 @@ import { createCaptureItem } from "@/application/capture";
 import { applyEnrichment } from "@/application/enrichment";
 import {
   addExample,
+  archiveConcept,
   collectTags,
   getConceptDetail,
   groupVocabulary,
+  listTrickyWords,
   listVocabulary,
+  moveExample,
   removeExample,
+  restoreConcept,
   updateConcept,
   updateEntry,
   vocabularyCounts,
@@ -116,6 +120,32 @@ describe("listing vocabulary", () => {
     expect((await listVocabulary(db, { query: "えあこん" })).length).toBe(1);
     expect((await listVocabulary(db, { query: "kōngtiáo" })).length).toBe(1);
     expect((await listVocabulary(db, { query: "nothing" })).length).toBe(0);
+  });
+
+  it("archives a word out of the list and shows it under Archived until restored", async () => {
+    await seedConcept();
+    const [row] = await listVocabulary(db, { query: "空调" });
+    await archiveConcept(db, row!.concept.id);
+
+    expect(await listVocabulary(db, { query: "空调" })).toEqual([]);
+    const archived = await listVocabulary(db, { show: "archived" });
+    expect(archived.map((item) => item.concept.id)).toEqual([row!.concept.id]);
+
+    await restoreConcept(db, row!.concept.id);
+    expect(await listVocabulary(db, { show: "archived" })).toEqual([]);
+    expect(await listVocabulary(db, { query: "空调" })).toHaveLength(1);
+  });
+
+  it("shows only words with a card due now", async () => {
+    await seedConcept();
+    const all = await listVocabulary(db);
+    expect((await listVocabulary(db, { show: "due" })).length).toBe(all.length);
+
+    await db.run(async (stores) => {
+      const states = await stores.reviewStates.all();
+      await stores.reviewStates.putMany(states.map((state) => ({ ...state, dueAt: "2999-01-01T00:00:00.000Z" })));
+    });
+    expect(await listVocabulary(db, { show: "due" })).toEqual([]);
   });
 
   it("collects the tags in use", async () => {
@@ -342,3 +372,54 @@ describe("grouping vocabulary", () => {
     expect(groupVocabulary(rows, "none")).toHaveLength(1);
   });
 });
+
+describe("ordering examples", () => {
+  it("moves an example among its entry's live examples and keeps the order", async () => {
+    await db.run(async (stores) => {
+      await stores.concepts.put({ id: "cpt_x", label: "x", notes: "", tags: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+      await stores.languageEntries.put({
+        id: "ent_x",
+        conceptId: "cpt_x",
+        language: "zh",
+        writtenForm: "茶",
+        reading: "",
+        meaning: "",
+        notes: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+    const a = await addExample(db, "ent_x", { text: "一" });
+    const b = await addExample(db, "ent_x", { text: "二" });
+    const c = await addExample(db, "ent_x", { text: "三" });
+    if (!a.ok || !b.ok || !c.ok) throw new Error("seed failed");
+    await removeExample(db, a.value.id);
+
+    await moveExample(db, c.value.id, -1);
+    let detail = await getConceptDetail(db, "cpt_x");
+    expect(detail?.examples.map((example) => example.text)).toEqual(["三", "二"]);
+
+    await moveExample(db, c.value.id, -1);
+    detail = await getConceptDetail(db, "cpt_x");
+    expect(detail?.examples.map((example) => example.text)).toEqual(["三", "二"]);
+  });
+});
+
+describe("tricky words", () => {
+  it("lists entries forgotten three times or more, most lapses first", async () => {
+    await seedConcept();
+    const states = await db.read((stores) => stores.reviewStates.all());
+    expect(states.length).toBeGreaterThanOrEqual(2);
+    await db.run((stores) =>
+      stores.reviewStates.putMany([
+        { ...states[0]!, lapses: 3 },
+        { ...states[1]!, lapses: 2 },
+      ]),
+    );
+
+    const tricky = await listTrickyWords(db);
+    expect(tricky.map((row) => row.entry.id)).toEqual([states[0]!.languageEntryId]);
+    expect((await listVocabulary(db, { show: "tricky" })).length).toBe(1);
+  });
+});
+

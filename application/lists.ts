@@ -1,0 +1,252 @@
+import type { LexiDatabase, LexiStores } from "./repositories";
+import {
+  listSchema,
+  validate,
+  type Concept,
+  type LanguageEntry,
+  type List,
+  type ListMembership,
+  type ReviewState,
+} from "@/domain/entities";
+import { fail, issue, ok, type DomainResult } from "@/domain/errors";
+import { createId, nowIso, type EntityId } from "@/domain/ids";
+import type { Clock, IdSource } from "./capture";
+
+export type ListSummary = {
+  list: List;
+  /** Live words in the list. */
+  size: number;
+  /** Language entries of those words that are due now. */
+  due: number;
+};
+
+export type ListMember = {
+  membership: ListMembership;
+  concept: Concept;
+  entries: LanguageEntry[];
+};
+
+export type ListDetail = {
+  list: List;
+  members: ListMember[];
+};
+
+export type ListDraft = { name: string; description?: string };
+
+const LANGUAGE_RANK = { zh: 0, ja: 1, ko: 2 } as const;
+
+function byPosition(a: ListMembership, b: ListMembership): number {
+  return a.position - b.position;
+}
+
+/** The concept ids a membership stands for. An entry membership stands for its concept. */
+async function memberConceptIds(
+  stores: LexiStores,
+  memberships: readonly ListMembership[],
+): Promise<EntityId[]> {
+  const ids: EntityId[] = [];
+  for (const membership of [...memberships].sort(byPosition)) {
+    if (membership.targetType === "concept") {
+      ids.push(membership.targetId);
+    } else {
+      const entry = await stores.languageEntries.find(membership.targetId);
+      if (entry) ids.push(entry.conceptId);
+    }
+  }
+  return ids;
+}
+
+export async function listLists(
+  db: LexiDatabase,
+  options: { includeArchived?: boolean; clock?: Clock } = {},
+): Promise<ListSummary[]> {
+  const at = nowIso(options.clock);
+  return db.read(async (stores) => {
+    const [lists, concepts, entries, states, memberships] = await Promise.all([
+      stores.lists.all({ includeArchived: options.includeArchived }),
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.reviewStates.all(),
+      stores.listMemberships.all(),
+    ]);
+    const live = new Set(concepts.map((concept) => concept.id));
+    const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+    const stateByEntry = new Map<EntityId, ReviewState>(states.map((state) => [state.languageEntryId, state]));
+    const entriesByConcept = new Map<EntityId, LanguageEntry[]>();
+    for (const entry of entries) {
+      entriesByConcept.set(entry.conceptId, [...(entriesByConcept.get(entry.conceptId) ?? []), entry]);
+    }
+
+    return lists
+      .map((list) => {
+        const conceptIds = new Set(
+          memberships
+            .filter((membership) => membership.listId === list.id)
+            .map((membership) =>
+              membership.targetType === "concept"
+                ? membership.targetId
+                : entryById.get(membership.targetId)?.conceptId,
+            )
+            .filter((id): id is EntityId => id !== undefined && live.has(id)),
+        );
+        let due = 0;
+        for (const conceptId of conceptIds) {
+          for (const entry of entriesByConcept.get(conceptId) ?? []) {
+            const state = stateByEntry.get(entry.id);
+            if (!state || state.dueAt <= at) due += 1;
+          }
+        }
+        return { list, size: conceptIds.size, due };
+      })
+      .sort((a, b) => a.list.name.localeCompare(b.list.name));
+  });
+}
+
+export async function getListDetail(db: LexiDatabase, listId: EntityId): Promise<ListDetail | undefined> {
+  return db.read(async (stores) => {
+    const list = await stores.lists.find(listId);
+    if (!list) return undefined;
+    const memberships = (await stores.listMemberships.forList(listId)).sort(byPosition);
+    const members: ListMember[] = [];
+    for (const membership of memberships) {
+      const conceptId =
+        membership.targetType === "concept"
+          ? membership.targetId
+          : (await stores.languageEntries.find(membership.targetId))?.conceptId;
+      const concept = conceptId ? await stores.concepts.find(conceptId) : undefined;
+      if (!concept || concept.archivedAt !== undefined) continue;
+      const entries = (await stores.languageEntries.where("byConcept", concept.id))
+        .filter((entry) => entry.archivedAt === undefined)
+        .sort((a, b) => LANGUAGE_RANK[a.language] - LANGUAGE_RANK[b.language]);
+      members.push({ membership, concept, entries });
+    }
+    return { list, members };
+  });
+}
+
+/** Ids of the live words in a list, in list order. The review queue uses this to study one list. */
+export async function listConceptIds(db: LexiDatabase, listId: EntityId): Promise<EntityId[]> {
+  return db.read(async (stores) => memberConceptIds(stores, await stores.listMemberships.forList(listId)));
+}
+
+function cleanDraft(draft: ListDraft): ListDraft {
+  return { name: draft.name.trim(), description: draft.description?.trim() ?? "" };
+}
+
+async function nameTaken(stores: LexiStores, name: string, except?: EntityId): Promise<boolean> {
+  const lists = await stores.lists.all();
+  return lists.some((list) => list.id !== except && list.name.toLowerCase() === name.toLowerCase());
+}
+
+export async function createList(
+  db: LexiDatabase,
+  draft: ListDraft,
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<DomainResult<List>> {
+  const at = nowIso(options.clock);
+  const clean = cleanDraft(draft);
+  const parsed = validate(
+    listSchema,
+    {
+      id: createId("list", options.idSource),
+      name: clean.name,
+      description: clean.description,
+      createdAt: at,
+      updatedAt: at,
+    },
+    "LEXI-JSON-001",
+    "list",
+  );
+  if (!parsed.ok) return fail([issue("LEXI-JSON-001", "list.name", "Give the list a name.")]);
+
+  return db.run(async (stores) => {
+    if (await nameTaken(stores, clean.name)) {
+      return fail([issue("LEXI-JSON-001", "list.name", `You already have a list called "${clean.name}".`)]);
+    }
+    await stores.lists.put(parsed.value);
+    return ok(parsed.value);
+  });
+}
+
+export async function updateList(
+  db: LexiDatabase,
+  listId: EntityId,
+  draft: ListDraft,
+  options: { clock?: Clock } = {},
+): Promise<DomainResult<List>> {
+  const clean = cleanDraft(draft);
+  if (!clean.name) return fail([issue("LEXI-JSON-001", "list.name", "Give the list a name.")]);
+  return db.run(async (stores) => {
+    const list = await stores.lists.find(listId);
+    if (!list) return fail([issue("LEXI-REF-001", "list", `No list with id "${listId}".`)]);
+    if (await nameTaken(stores, clean.name, listId)) {
+      return fail([issue("LEXI-JSON-001", "list.name", `You already have a list called "${clean.name}".`)]);
+    }
+    const updated = { ...list, name: clean.name, description: clean.description ?? "", updatedAt: nowIso(options.clock) };
+    await stores.lists.put(updated);
+    return ok(updated);
+  });
+}
+
+export async function archiveList(db: LexiDatabase, listId: EntityId, options: { clock?: Clock } = {}) {
+  await db.run((stores) => stores.lists.archive(listId, nowIso(options.clock)));
+}
+
+export async function restoreList(db: LexiDatabase, listId: EntityId) {
+  await db.run((stores) => stores.lists.restore(listId));
+}
+
+/** Appends words to the end of a list. Words already in it stay where they are. */
+export async function addToList(db: LexiDatabase, listId: EntityId, conceptIds: readonly EntityId[]): Promise<number> {
+  return db.run(async (stores) => {
+    const existing = await stores.listMemberships.forList(listId);
+    const present = new Set(existing.map((membership) => membership.targetId));
+    let position = existing.reduce((max, membership) => Math.max(max, membership.position + 1), 0);
+    const added: ListMembership[] = [];
+    for (const conceptId of conceptIds) {
+      if (present.has(conceptId)) continue;
+      present.add(conceptId);
+      added.push({ listId, targetId: conceptId, targetType: "concept", position: position++ });
+    }
+    await stores.listMemberships.putMany(added);
+    return added.length;
+  });
+}
+
+export async function removeFromList(db: LexiDatabase, listId: EntityId, targetId: EntityId): Promise<void> {
+  await db.run((stores) => stores.listMemberships.remove(listId, targetId));
+}
+
+/** Moves one member up (-1) or down (+1) and renumbers the list from zero. */
+export async function moveInList(
+  db: LexiDatabase,
+  listId: EntityId,
+  targetId: EntityId,
+  offset: -1 | 1,
+): Promise<void> {
+  await db.run(async (stores) => {
+    const ordered = (await stores.listMemberships.forList(listId)).sort(byPosition);
+    const from = ordered.findIndex((membership) => membership.targetId === targetId);
+    const to = from + offset;
+    if (from < 0 || to < 0 || to >= ordered.length) return;
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved!);
+    await stores.listMemberships.putMany(ordered.map((membership, position) => ({ ...membership, position })));
+  });
+}
+
+/** Which lists hold a word, for the toggles in the word panel. */
+export async function listsForConcept(
+  db: LexiDatabase,
+  conceptId: EntityId,
+): Promise<{ list: List; member: boolean }[]> {
+  return db.read(async (stores) => {
+    const [lists, memberships] = await Promise.all([stores.lists.all(), stores.listMemberships.all()]);
+    const holding = new Set(
+      memberships.filter((membership) => membership.targetId === conceptId).map((membership) => membership.listId),
+    );
+    return lists
+      .map((list) => ({ list, member: holding.has(list.id) }))
+      .sort((a, b) => a.list.name.localeCompare(b.list.name));
+  });
+}

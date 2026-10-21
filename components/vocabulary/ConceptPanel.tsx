@@ -1,13 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
+import { SpeakButton } from "../ui/SpeakButton";
 import { useLiveQuery } from "../useLiveQuery";
 import { ConceptGraph, type GraphNode } from "./ConceptGraph";
 import {
   addExample,
+  archiveConcept,
   getConceptDetail,
+  moveExample,
+  restoreConcept,
   removeExample,
   restoreExample,
   updateConcept,
@@ -15,6 +20,7 @@ import {
   type ConceptDetail,
 } from "@/application/vocabulary";
 import type { LexiDatabase } from "@/application/repositories";
+import { addToList, listsForConcept, removeFromList } from "@/application/lists";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import type { Example, LanguageEntry } from "@/domain/entities";
 import type { DomainIssue } from "@/domain/errors";
@@ -37,6 +43,37 @@ function formKeys(save: () => void, cancel: () => void) {
       save();
     }
   };
+}
+
+/** One toggle per list. Lists themselves are made on the Lists screen. */
+function ListToggles({ db, conceptId }: { db: LexiDatabase; conceptId: string }) {
+  const { data: lists = [] } = useLiveQuery((database) => listsForConcept(database, conceptId), [conceptId]);
+
+  if (lists.length === 0) {
+    return (
+      <p className="card-sub">
+        No lists yet. <Link href="/lists" className="underline">Make one</Link> to study a group of words together.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="flex flex-wrap gap-[var(--space-2)]">
+      {lists.map(({ list, member }) => (
+        <li key={list.id}>
+          <button
+            type="button"
+            aria-pressed={member}
+            onClick={() => void (member ? removeFromList(db, list.id, conceptId) : addToList(db, list.id, [conceptId]))}
+            className={`pill h-8 text-[length:var(--text-caption)] ${member ? "pill-action" : "pill-muted"}`}
+          >
+            <Icon name={member ? "check" : "plus"} size={16} />
+            {list.name}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 type LinksListProps = {
@@ -138,13 +175,22 @@ type ConceptPanelProps = {
   onSelect: (conceptId: string) => void;
   /** Move focus to the heading whenever the word changes, as an overlay should. */
   focusOnChange?: boolean;
+  /** Called after the word is archived from the panel, so the screen can offer an undo. */
+  onArchived?: (conceptId: string, label: string) => void;
 };
 
 /**
  * Everything about one concept: its three entries, links and examples, with
  * inline editing. Shown beside the vocabulary table, or over it on narrow screens.
  */
-export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange = true }: ConceptPanelProps) {
+export function ConceptPanel({
+  conceptId,
+  db,
+  onClose,
+  onSelect,
+  focusOnChange = true,
+  onArchived,
+}: ConceptPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { data: detail, loading } = useLiveQuery((database) => getConceptDetail(database, conceptId), [conceptId]);
 
@@ -252,6 +298,30 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
           >
             <Icon name="edit" size={16} />
           </button>
+          {concept.archivedAt ? (
+            <button
+              type="button"
+              onClick={() => void restoreConcept(db, conceptId)}
+              className="icon-button h-8 w-8"
+              aria-label={`Restore ${concept.label}`}
+              title="Restore"
+            >
+              <Icon name="restore" size={16} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                await archiveConcept(db, conceptId);
+                onArchived?.(conceptId, concept.label);
+              }}
+              className="icon-button h-8 w-8"
+              aria-label={`Archive ${concept.label}`}
+              title="Archive"
+            >
+              <Icon name="archive" size={16} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -361,10 +431,11 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-baseline gap-x-[var(--space-3)]">
+                <div className="flex flex-wrap items-center gap-x-[var(--space-3)]">
                   <span lang={LANGUAGE_TAG[language]} className={`cjk-${language} text-[length:var(--text-card-title)] font-[number:var(--weight-medium)] leading-snug`}>
                     {entry.writtenForm}
                   </span>
+                  <SpeakButton text={entry.writtenForm} language={language} />
                   <span className="text-[length:var(--text-label)] text-[var(--color-ink-muted)]">{entry.reading}</span>
                   {entry.meaning && entry.meaning !== concept.label && (
                     <span className="text-[length:var(--text-label)]">{entry.meaning}</span>
@@ -385,6 +456,11 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
           ))}
         </ul>
       )}
+
+      <section className="flex flex-col gap-[var(--space-2)]">
+        <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Lists</h3>
+        <ListToggles db={db} conceptId={conceptId} />
+      </section>
 
       <section className="flex flex-col gap-[var(--space-2)]">
         <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Links</h3>
@@ -418,6 +494,9 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
           <ul className="flex flex-col gap-[var(--space-2)]">
             {detail.examples.map((example) => {
               const host = detail.entries.find((entry) => entry.id === example.languageEntryId);
+              // Order only means something among one entry's examples: the first is the one cards show.
+              const peers = detail.examples.filter((item) => item.languageEntryId === example.languageEntryId);
+              const rank = peers.indexOf(example);
               return (
                 <li key={example.id} className="flex items-start gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)]">
                   <div className="min-w-0 flex-1">
@@ -426,6 +505,31 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
                     </p>
                     {example.translation && <p className="card-sub">{example.translation}</p>}
                   </div>
+                  {host && <SpeakButton text={example.text} language={host.language} />}
+                  {peers.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={rank === 0}
+                        onClick={() => void moveExample(db, example.id, -1)}
+                        className="icon-button h-7 w-7 shrink-0 disabled:opacity-30"
+                        aria-label={`Move the example "${example.text}" up`}
+                        title="Move up"
+                      >
+                        <Icon name="chevron-up" size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rank === peers.length - 1}
+                        onClick={() => void moveExample(db, example.id, 1)}
+                        className="icon-button h-7 w-7 shrink-0 disabled:opacity-30"
+                        aria-label={`Move the example "${example.text}" down`}
+                        title="Move down"
+                      >
+                        <Icon name="chevron-down" size={16} />
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={async () => {

@@ -4,8 +4,10 @@ import { dashboardSummary } from "@/application/dashboard";
 import {
   bucketReviewLog,
   listReviewQueue,
+  rateEntry,
   recordReviewRating,
   reviewActivity,
+  undoRating,
 } from "@/application/review";
 import type { LanguageEntry, ReviewLogEntry } from "@/domain/entities";
 import type { LanguageCode } from "@/domain/language";
@@ -90,6 +92,79 @@ describe("a review session", () => {
     expect(queue[0]?.entry.id).toBe("ent_ko");
   });
 
+  it("studies only the words it is given, as for one list", async () => {
+    await seedTea();
+    await db.run(async (stores) => {
+      await stores.concepts.put({
+        id: "cpt_water",
+        label: "water",
+        notes: "",
+        tags: [],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+      await stores.languageEntries.put(entry("ent_water", "cpt_water", "zh", "水"));
+    });
+
+    const queue = await listReviewQueue(db, { conceptIds: ["cpt_water"] }, { clock });
+    expect(queue.map((item) => item.entry.id)).toEqual(["ent_water"]);
+    expect(await listReviewQueue(db, { conceptIds: [] }, { clock })).toEqual([]);
+  });
+
+  it("caps brand-new cards per day, counting the ones already started today", async () => {
+    await seedTea();
+    const capped = await listReviewQueue(db, { newPerDay: 2 }, { clock });
+    expect(capped.map((item) => item.entry.id)).toEqual(["ent_zh", "ent_ja"]);
+
+    await recordReviewRating(db, "ent_zh", "again", { clock, idSource: ids });
+    // ent_zh is in rotation now and due again later; one new card is left for today.
+    const later = await listReviewQueue(db, { newPerDay: 2 }, { clock });
+    expect(later.map((item) => item.entry.id)).toEqual(["ent_ja"]);
+
+    expect(await listReviewQueue(db, { newPerDay: 0 }, { clock })).toEqual([]);
+  });
+
+  it("never caps reviews that are owed", async () => {
+    await seedTea();
+    await recordReviewRating(db, "ent_ko", "again", { clock, idSource: ids });
+    const queue = await listReviewQueue(db, { newPerDay: 0 }, { clock: () => LATER });
+    expect(queue.map((item) => item.entry.id)).toEqual(["ent_ko"]);
+  });
+
+  it("carries typed links, in the card's language where the other word has it", async () => {
+    await seedTea();
+    await db.run(async (stores) => {
+      await stores.concepts.put({
+        id: "cpt_coffee",
+        label: "coffee",
+        notes: "",
+        tags: [],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+      await stores.languageEntries.putMany([
+        entry("ent_coffee_zh", "cpt_coffee", "zh", "咖啡"),
+        entry("ent_coffee_ja", "cpt_coffee", "ja", "コーヒー"),
+      ]);
+      await stores.relationships.put({
+        id: "rel_1",
+        sourceConceptId: "cpt_tea",
+        targetConceptId: "cpt_coffee",
+        type: "contrast",
+        direction: "symmetric",
+        note: "",
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+    });
+
+    const queue = await listReviewQueue(db, {}, { clock });
+    const byEntry = new Map(queue.map((item) => [item.entry.id, item.links]));
+    expect(byEntry.get("ent_ja")).toEqual([{ type: "contrast", typeLabel: "Contrast", form: "コーヒー", label: "coffee" }]);
+    expect(byEntry.get("ent_ko")?.[0]?.form).toBe("咖啡");
+    expect(byEntry.get("ent_coffee_zh")?.[0]?.form).toBe("茶");
+  });
+
   it("carries the concept's other languages for the back of the card", async () => {
     await seedTea();
     const [first] = await listReviewQueue(db, { language: "zh" }, { clock });
@@ -170,5 +245,67 @@ describe("the dashboard summary", () => {
     expect(summary.byLanguage.ja.coveragePercent).toBe(50);
     expect(summary.byLanguage.zh.duePercent).toBe(50);
     expect(summary.dueNow).toBe(3);
+  });
+});
+
+describe("undoing a rating", () => {
+  it("puts the schedule back and removes the log row", async () => {
+    await seedTea();
+    await recordReviewRating(db, "ent_zh", "good", { clock, idSource: ids });
+    const before = await db.read((stores) => stores.reviewStates.find("ent_zh"));
+
+    const receipt = await rateEntry(db, "ent_zh", "again", { clock: () => LATER, idSource: ids });
+    expect(await undoRating(db, receipt)).toBe(true);
+
+    expect(await db.read((stores) => stores.reviewStates.find("ent_zh"))).toEqual(before);
+    expect(await db.read((stores) => stores.reviewLog.all())).toHaveLength(1);
+  });
+
+  it("removes the state a first rating created", async () => {
+    await seedTea();
+    const receipt = await rateEntry(db, "ent_ja", "good", { clock, idSource: ids });
+    expect(await undoRating(db, receipt)).toBe(true);
+    expect(await db.read((stores) => stores.reviewStates.find("ent_ja"))).toBeUndefined();
+  });
+
+  it("refuses once the card has been rated again", async () => {
+    await seedTea();
+    const receipt = await rateEntry(db, "ent_ko", "good", { clock, idSource: ids });
+    await recordReviewRating(db, "ent_ko", "easy", { clock: () => LATER, idSource: ids });
+    expect(await undoRating(db, receipt)).toBe(false);
+    expect(await db.read((stores) => stores.reviewLog.all())).toHaveLength(2);
+  });
+});
+
+
+describe("the review forecast", () => {
+  it("counts reviews per coming day, overdue ones today, new cards nowhere", async () => {
+    const { bucketForecast } = await import("@/application/review");
+    const today = new Date(2026, 9, 14, 10, 0, 0);
+    const at = (day: number, hour = 12) => new Date(2026, 9, day, hour).toISOString();
+    const state = (id: string, dueAt: string, reviewed: boolean) => ({
+      languageEntryId: id,
+      status: "learning" as const,
+      mastery: 20,
+      dueAt,
+      interval: 1,
+      repetitions: 1,
+      lapses: 0,
+      lastReviewedAt: reviewed ? at(10) : null,
+    });
+    const forecast = bucketForecast(
+      [
+        state("a", at(12), true),
+        state("b", at(14, 23), true),
+        state("c", at(15), true),
+        state("d", at(15, 1), true),
+        state("e", at(30), true),
+        state("f", at(14), false),
+      ],
+      3,
+      today,
+    );
+    expect(forecast.map((day) => day.due)).toEqual([2, 2, 0]);
+    expect(forecast[0]!.date).toBe("2026-10-14");
   });
 });
