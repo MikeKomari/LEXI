@@ -9,6 +9,7 @@ import {
   getConceptDetail,
   groupVocabulary,
   listVocabulary,
+  moveExample,
   removeExample,
   restoreConcept,
   updateConcept,
@@ -370,3 +371,36 @@ describe("grouping vocabulary", () => {
     expect(groupVocabulary(rows, "none")).toHaveLength(1);
   });
 });
+
+describe("ordering examples", () => {
+  it("moves an example among its entry's live examples and keeps the order", async () => {
+    await db.run(async (stores) => {
+      await stores.concepts.put({ id: "cpt_x", label: "x", notes: "", tags: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+      await stores.languageEntries.put({
+        id: "ent_x",
+        conceptId: "cpt_x",
+        language: "zh",
+        writtenForm: "茶",
+        reading: "",
+        meaning: "",
+        notes: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+    const a = await addExample(db, "ent_x", { text: "一" });
+    const b = await addExample(db, "ent_x", { text: "二" });
+    const c = await addExample(db, "ent_x", { text: "三" });
+    if (!a.ok || !b.ok || !c.ok) throw new Error("seed failed");
+    await removeExample(db, a.value.id);
+
+    await moveExample(db, c.value.id, -1);
+    let detail = await getConceptDetail(db, "cpt_x");
+    expect(detail?.examples.map((example) => example.text)).toEqual(["三", "二"]);
+
+    await moveExample(db, c.value.id, -1);
+    detail = await getConceptDetail(db, "cpt_x");
+    expect(detail?.examples.map((example) => example.text)).toEqual(["三", "二"]);
+  });
+});
+

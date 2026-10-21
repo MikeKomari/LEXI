@@ -377,6 +377,35 @@ export async function removeExample(
   await db.run((stores) => stores.examples.archive(exampleId, nowIso(options.clock)));
 }
 
+/**
+ * Moves a live example up (-1) or down (+1) among its entry's live examples.
+ * The first example is the one review cards show, so order matters.
+ * Positions are renumbered from zero; archived examples keep theirs.
+ */
+export async function moveExample(
+  db: LexiDatabase,
+  exampleId: EntityId,
+  offset: -1 | 1,
+  options: { clock?: Clock } = {},
+): Promise<void> {
+  const at = nowIso(options.clock);
+  await db.run(async (stores) => {
+    const example = await stores.examples.find(exampleId);
+    if (!example) return;
+    const ordered = (await stores.examples.where("byEntry", example.languageEntryId))
+      .filter((item) => item.archivedAt === undefined)
+      .sort((a, b) => a.position - b.position);
+    const from = ordered.findIndex((item) => item.id === exampleId);
+    const to = from + offset;
+    if (from < 0 || to < 0 || to >= ordered.length) return;
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved!);
+    await stores.examples.putMany(
+      ordered.map((item, position) => (item.position === position ? item : { ...item, position, updatedAt: at })),
+    );
+  });
+}
+
 export type VocabularyCounts = {
   concepts: number;
   entries: number;
