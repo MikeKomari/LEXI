@@ -1,5 +1,6 @@
 import type { LexiDatabase } from "./repositories";
-import type { Concept, Example, LanguageEntry, ReviewLogEntry, ReviewState } from "@/domain/entities";
+import type { Concept, Example, LanguageEntry, Relationship, ReviewLogEntry, ReviewState } from "@/domain/entities";
+import { relationshipLabel } from "@/domain/relationships";
 import type { EntityId } from "@/domain/ids";
 import { SUPPORTED_LANGUAGES, type LanguageCode } from "@/domain/language";
 import { createId, nowIso } from "@/domain/ids";
@@ -19,7 +20,18 @@ export type ReviewQueueItem = {
   examples: readonly Example[];
   /** The concept's other live entries, so the back of a card can show all three languages. */
   siblings: readonly LanguageEntry[];
+  /** Typed links to other words, in the card's language where that word has it. */
+  links: readonly ReviewLink[];
 };
+
+export type ReviewLink = {
+  type: string;
+  typeLabel: string;
+  form: string;
+  label: string;
+};
+
+const MAX_LINKS = 4;
 
 export type LanguageReviewStats = {
   language: LanguageCode;
@@ -73,12 +85,13 @@ export async function listReviewQueue(
   const at = nowIso(options.clock);
 
   return db.read(async (stores) => {
-    const [concepts, entries, examples, reviewStates, log] = await Promise.all([
+    const [concepts, entries, examples, reviewStates, log, relationships] = await Promise.all([
       stores.concepts.all(),
       stores.languageEntries.all(),
       stores.examples.all(),
       stores.reviewStates.all(),
       filter.newPerDay === undefined ? Promise.resolve([]) : stores.reviewLog.all(),
+      stores.relationships.all(),
     ]);
 
     const conceptById = new Map<EntityId, Concept>(concepts.map((concept) => [concept.id, concept]));
@@ -99,6 +112,38 @@ export async function listReviewQueue(
       const list = entriesByConcept.get(entry.conceptId) ?? [];
       list.push(entry);
       entriesByConcept.set(entry.conceptId, list);
+    }
+
+    const linksByConcept = new Map<EntityId, Relationship[]>();
+    for (const relationship of relationships) {
+      for (const end of [relationship.sourceConceptId, relationship.targetConceptId]) {
+        linksByConcept.set(end, [...(linksByConcept.get(end) ?? []), relationship]);
+      }
+    }
+
+    function linksFor(entry: LanguageEntry): ReviewLink[] {
+      const seen = new Set<EntityId>();
+      const result: ReviewLink[] = [];
+      for (const relationship of linksByConcept.get(entry.conceptId) ?? []) {
+        const otherId =
+          relationship.sourceConceptId === entry.conceptId ? relationship.targetConceptId : relationship.sourceConceptId;
+        const other = conceptById.get(otherId);
+        if (!other || otherId === entry.conceptId || seen.has(otherId)) continue;
+        const otherEntries = entriesByConcept.get(otherId) ?? [];
+        const form =
+          otherEntries.find((candidate) => candidate.language === entry.language) ??
+          otherEntries.find((candidate) => candidate.language === "zh") ??
+          otherEntries[0];
+        seen.add(otherId);
+        result.push({
+          type: relationship.type,
+          typeLabel: relationshipLabel(relationship.type),
+          form: form?.writtenForm ?? other.label,
+          label: other.label,
+        });
+        if (result.length === MAX_LINKS) break;
+      }
+      return result;
     }
 
     const activeLanguage = filter.language ?? "all";
@@ -123,6 +168,7 @@ export async function listReviewQueue(
         siblings: (entriesByConcept.get(entry.conceptId) ?? [])
           .filter((sibling) => sibling.id !== entry.id)
           .sort((a, b) => LANGUAGE_PRIORITY[a.language] - LANGUAGE_PRIORITY[b.language]),
+        links: linksFor(entry),
       });
     }
 

@@ -87,6 +87,29 @@ function SiblingForms({ card }: { card: ReviewQueueItem }) {
   );
 }
 
+/** Related words, so a card is learnt next to its synonyms, contrasts and collocations. */
+function CardLinks({ links, language }: { links: ReviewQueueItem["links"]; language: LanguageCode }) {
+  if (links.length === 0) return null;
+  return (
+    <span className="mt-[var(--space-2)] flex flex-wrap justify-center gap-[var(--space-2)]" aria-label="Linked words">
+      {links.map((link) => (
+        <span
+          key={`${link.type}-${link.form}`}
+          className="flex items-baseline gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--color-accent-lavender-soft)] px-[var(--space-3)] py-[var(--space-1)]"
+        >
+          <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{link.typeLabel}</span>
+          <span lang={LANGUAGE_TAG[language]} className="cjk text-[length:var(--text-label)]">
+            {link.form}
+          </span>
+          {link.label !== link.form && (
+            <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{link.label}</span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function ExampleBox({ example, lang }: { example: Example; lang: string }) {
   return (
     <span className="mt-[var(--space-3)] flex flex-col gap-[var(--space-1)] rounded-[var(--radius-inner)] bg-[var(--color-surface)] p-[var(--space-3)] text-left">
@@ -232,6 +255,7 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
             className="mt-[var(--space-2)] flex flex-col items-center gap-[var(--space-2)]"
           >
             {answer}
+            <CardLinks links={card.links} language={card.entry.language} />
           </motion.span>
         )}
       </button>

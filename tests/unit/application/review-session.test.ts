@@ -129,6 +129,40 @@ describe("a review session", () => {
     expect(queue.map((item) => item.entry.id)).toEqual(["ent_ko"]);
   });
 
+  it("carries typed links, in the card's language where the other word has it", async () => {
+    await seedTea();
+    await db.run(async (stores) => {
+      await stores.concepts.put({
+        id: "cpt_coffee",
+        label: "coffee",
+        notes: "",
+        tags: [],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+      await stores.languageEntries.putMany([
+        entry("ent_coffee_zh", "cpt_coffee", "zh", "咖啡"),
+        entry("ent_coffee_ja", "cpt_coffee", "ja", "コーヒー"),
+      ]);
+      await stores.relationships.put({
+        id: "rel_1",
+        sourceConceptId: "cpt_tea",
+        targetConceptId: "cpt_coffee",
+        type: "contrast",
+        direction: "symmetric",
+        note: "",
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+    });
+
+    const queue = await listReviewQueue(db, {}, { clock });
+    const byEntry = new Map(queue.map((item) => [item.entry.id, item.links]));
+    expect(byEntry.get("ent_ja")).toEqual([{ type: "contrast", typeLabel: "Contrast", form: "コーヒー", label: "coffee" }]);
+    expect(byEntry.get("ent_ko")?.[0]?.form).toBe("咖啡");
+    expect(byEntry.get("ent_coffee_zh")?.[0]?.form).toBe("茶");
+  });
+
   it("carries the concept's other languages for the back of the card", async () => {
     await seedTea();
     const [first] = await listReviewQueue(db, { language: "zh" }, { clock });
