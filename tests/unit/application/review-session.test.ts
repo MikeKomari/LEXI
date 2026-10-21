@@ -277,3 +277,35 @@ describe("undoing a rating", () => {
   });
 });
 
+
+describe("the review forecast", () => {
+  it("counts reviews per coming day, overdue ones today, new cards nowhere", async () => {
+    const { bucketForecast } = await import("@/application/review");
+    const today = new Date(2026, 9, 14, 10, 0, 0);
+    const at = (day: number, hour = 12) => new Date(2026, 9, day, hour).toISOString();
+    const state = (id: string, dueAt: string, reviewed: boolean) => ({
+      languageEntryId: id,
+      status: "learning" as const,
+      mastery: 20,
+      dueAt,
+      interval: 1,
+      repetitions: 1,
+      lapses: 0,
+      lastReviewedAt: reviewed ? at(10) : null,
+    });
+    const forecast = bucketForecast(
+      [
+        state("a", at(12), true),
+        state("b", at(14, 23), true),
+        state("c", at(15), true),
+        state("d", at(15, 1), true),
+        state("e", at(30), true),
+        state("f", at(14), false),
+      ],
+      3,
+      today,
+    );
+    expect(forecast.map((day) => day.due)).toEqual([2, 2, 0]);
+    expect(forecast[0]!.date).toBe("2026-10-14");
+  });
+});

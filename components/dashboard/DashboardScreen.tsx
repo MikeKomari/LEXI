@@ -8,9 +8,11 @@ import { RankedRow } from "../ui/RankedRow";
 import { useLiveQuery } from "../useLiveQuery";
 import { CoverageCard } from "./CoverageCard";
 import { DashboardGreeting } from "./DashboardGreeting";
+import { ForecastCard } from "./ForecastCard";
 import { ReviewActivityCard } from "./ReviewActivityCard";
 import { dashboardSummary } from "@/application/dashboard";
 import { listLists } from "@/application/lists";
+import { reviewForecast } from "@/application/review";
 import { listTrickyWords } from "@/application/vocabulary";
 import { LANGUAGE_TAG } from "@/domain/language";
 import { LANGUAGES } from "@/lib/profile";
@@ -23,6 +25,7 @@ export function DashboardScreen() {
   const { data: summary } = useLiveQuery((db) => dashboardSummary(db), []);
   const { data: lists = [] } = useLiveQuery((db) => listLists(db), []);
   const { data: tricky = [] } = useLiveQuery((db) => listTrickyWords(db, 5), []);
+  const { data: forecast } = useLiveQuery((db) => reviewForecast(db), []);
   const zh = summary?.byLanguage.zh;
   // Lists with the most cards waiting first, so the stack points at what to study.
   const topLists = [...lists].filter((entry) => entry.size > 0).sort((a, b) => b.due - a.due).slice(0, 3);
@@ -83,6 +86,7 @@ export function DashboardScreen() {
       <div className="grid gap-[var(--gutter)] lg:grid-cols-3">
         <div className="flex flex-col gap-[var(--gutter)] lg:col-span-2">
           <ReviewActivityCard dueNow={summary?.dueNow} />
+          <ForecastCard forecast={forecast} />
 
           <div className="grid gap-[var(--gutter)] md:grid-cols-2">
             <CoverageCard summary={summary} />
