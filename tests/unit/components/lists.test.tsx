@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DatabaseProvider } from "@/components/DatabaseProvider";
+import { ListsScreen } from "@/components/lists/ListsScreen";
+import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
+
+const AT = "2026-10-21T09:00:00.000Z";
+let databaseName: string;
+
+beforeEach(async () => {
+  databaseName = `lexi-lists-ui-${crypto.randomUUID()}`;
+  const db = await openLexiDatabase({ name: databaseName });
+  await db.run(async (stores) => {
+    for (const [id, form, label] of [
+      ["cpt_tea", "茶", "tea"],
+      ["cpt_water", "水", "water"],
+    ] as const) {
+      await stores.concepts.put({ id, label, notes: "", tags: [], createdAt: AT, updatedAt: AT });
+      await stores.languageEntries.put({
+        id: `ent_${id}`,
+        conceptId: id,
+        language: "zh",
+        writtenForm: form,
+        reading: "",
+        meaning: label,
+        notes: "",
+        createdAt: AT,
+        updatedAt: AT,
+      });
+    }
+  });
+  db.close();
+});
+
+afterEach(async () => {
+  cleanup();
+  await deleteLexiDatabase(databaseName);
+});
+
+function renderScreen() {
+  return render(
+    <DatabaseProvider databaseName={databaseName}>
+      <ListsScreen />
+    </DatabaseProvider>,
+  );
+}
+
+describe("the lists screen", () => {
+  it("creates a list, adds words, reorders them and links to a review", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await screen.findByText(/No lists yet/);
+    await user.type(screen.getByLabelText("New list name"), "Drinks");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    await screen.findByRole("heading", { name: "Drinks" });
+    await user.type(screen.getByLabelText("Add words"), "water");
+    await user.click(await within(await screen.findByRole("list", { name: "Matching words" })).findByText("water"));
+
+    await user.clear(screen.getByLabelText("Add words"));
+    await user.type(screen.getByLabelText("Add words"), "tea");
+    await user.click(await within(await screen.findByRole("list", { name: "Matching words" })).findByText("tea"));
+
+    await screen.findByRole("button", { name: "Move tea up" });
+    await user.click(screen.getByRole("button", { name: "Move tea up" }));
+
+    await waitFor(() => {
+      const items = screen.getAllByRole("listitem").filter((item) => item.textContent?.match(/^\d/));
+      expect(items.map((item) => item.textContent?.slice(0, 2))).toEqual(["1茶", "2水"]);
+    });
+
+    const review = screen.getByRole("link", { name: /review this list/i });
+    expect(review.getAttribute("href")).toMatch(/^\/review\?list=/);
+  });
+
+  it("archives a list with an undo", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByText(/No lists yet/);
+    await user.type(screen.getByLabelText("New list name"), "Travel");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByRole("heading", { name: "Travel" });
+
+    await user.click(screen.getByRole("button", { name: "Archive this list" }));
+    await screen.findByText(/Archived Travel/);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await screen.findByRole("heading", { name: "Travel" });
+  });
+});
