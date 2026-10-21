@@ -12,8 +12,10 @@ import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
 import {
   listReviewQueue,
-  recordReviewRating,
+  rateEntry,
   reviewOverviewStats,
+  undoRating,
+  type RatingReceipt,
   type ReviewQueueItem,
 } from "@/application/review";
 import { listConceptIds, listLists } from "@/application/lists";
@@ -302,7 +304,7 @@ function SessionSettings() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="flex flex-col gap-[var(--space-3)]">
+    <div className={`flex flex-col gap-[var(--space-3)] ${open ? "w-full" : ""}`}>
       <button
         type="button"
         aria-expanded={open}
@@ -396,6 +398,9 @@ export function FlashcardReview() {
   // The entry being rated. Guarding per card lets the next card be rated while
   // the previous write is still committing.
   const ratedEntry = useRef<string | null>(null);
+  // The latest rating in this session, so a mis-tap can be taken back.
+  const lastRating = useRef<{ index: number; receipt: Promise<RatingReceipt | null> } | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
   const loadTicket = useRef(0);
 
   const preferences = useReviewPreferences();
@@ -436,6 +441,8 @@ export function FlashcardReview() {
     }
     if (ticket !== loadTicket.current) return;
     ratedEntry.current = null;
+    lastRating.current = null;
+    setCanUndo(false);
     setPracticeCount(waiting);
     setQueue(nextQueue);
     setCurrentIndex(0);
@@ -471,23 +478,46 @@ export function FlashcardReview() {
       setCurrentIndex((index) => index + 1);
       setReviewedCount((count) => count + 1);
 
-      try {
-        await recordReviewRating(db, currentCard.entry.id, value);
-      } catch (cause) {
+      const receipt = rateEntry(db, currentCard.entry.id, value).catch((cause: unknown) => {
         setSaveError(
           `Your rating for ${currentCard.entry.writtenForm} was not saved. ${
             cause instanceof Error ? cause.message : ""
           }`.trim(),
         );
-      }
+        return null;
+      });
+      lastRating.current = { index: currentIndex, receipt };
+      setCanUndo(true);
+      await receipt;
     },
-    [db, currentCard],
+    [db, currentCard, currentIndex],
   );
+
+  const handleUndo = useCallback(async () => {
+    const last = lastRating.current;
+    if (!db || !last) return;
+    lastRating.current = null;
+    setCanUndo(false);
+    const receipt = await last.receipt;
+    if (receipt && !(await undoRating(db, receipt))) {
+      setSaveError("That rating could not be undone because the card was reviewed again since.");
+      return;
+    }
+    ratedEntry.current = null;
+    setIsFlipped(false);
+    setCurrentIndex(last.index);
+    setReviewedCount((count) => Math.max(0, count - 1));
+  }, [db]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       // Leave browser and OS shortcuts alone: Ctrl+1 switches tabs, not ratings.
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if ((event.key === "u" || event.key === "U") && lastRating.current && !ownsKey(event.target, event.key)) {
+        event.preventDefault();
+        void handleUndo();
+        return;
+      }
       if (!currentCard || ownsKey(event.target, event.key)) return;
 
       if (event.key === " " || event.key === "Enter") {
@@ -512,7 +542,7 @@ export function FlashcardReview() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentCard, handleFlip, handleRating, isFlipped, preferences.direction]);
+  }, [currentCard, handleFlip, handleRating, handleUndo, isFlipped, preferences.direction]);
 
   const language = filterToLanguage(filter);
   const activeStats =
@@ -598,7 +628,21 @@ export function FlashcardReview() {
         </Card>
       )}
 
-      <SessionSettings />
+      <div className="flex flex-wrap items-start gap-[var(--space-2)]">
+        <SessionSettings />
+        {canUndo && (
+          <button
+            type="button"
+            onClick={() => void handleUndo()}
+            aria-keyshortcuts="U"
+            className="pill pill-muted h-9 text-[length:var(--text-label)]"
+          >
+            <Icon name="restore" size={16} />
+            Undo last rating
+            <span className="opacity-60">U</span>
+          </button>
+        )}
+      </div>
 
       {loading ? (
         <Card>
