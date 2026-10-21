@@ -18,11 +18,15 @@ import { relationshipLabel } from "@/domain/relationships";
 import { buildCharacterIndex, characterLinksFor, type CharacterLink } from "@/domain/characters";
 import type { Clock, IdSource } from "./capture";
 
+/** Which words a list shows: live ones, live ones with a card due now, or archived ones. */
+export type VocabularyShow = "active" | "due" | "archived";
+
 export type VocabularyFilter = {
   query?: string;
   language?: LanguageCode | "all";
   tag?: string | "all";
   includeArchived?: boolean;
+  show?: VocabularyShow;
 };
 
 export type ConceptWithEntries = {
@@ -102,9 +106,12 @@ export async function listVocabulary(
 ): Promise<ConceptWithEntries[]> {
   const at = nowIso(options.clock);
 
+  const show = filter.show ?? "active";
+  const includeArchived = filter.includeArchived || show === "archived";
+
   return db.read(async (stores) => {
     const [concepts, entries, states] = await Promise.all([
-      stores.concepts.all({ includeArchived: filter.includeArchived }),
+      stores.concepts.all({ includeArchived }),
       stores.languageEntries.all(),
       stores.reviewStates.all(),
     ]);
@@ -132,7 +139,14 @@ export async function listVocabulary(
           due: state ? state.dueAt <= at : true,
         };
       })
-      .filter((row) => row.entries.length > 0 && conceptMatches(row.concept, row.entries, filter))
+      .filter((row) => {
+        if (show === "archived" && row.concept.archivedAt === undefined) return false;
+        // Any of the word's languages being due counts, since each is reviewed on its own.
+        if (show === "due" && !row.entries.some((entry) => (stateByEntry.get(entry.id)?.dueAt ?? at) <= at)) {
+          return false;
+        }
+        return row.entries.length > 0 && conceptMatches(row.concept, row.entries, { ...filter, includeArchived });
+      })
       .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
   });
 }
@@ -257,6 +271,15 @@ export async function updateConcept(
     await stores.concepts.put(parsed.value);
     return parsed;
   });
+}
+
+/** Archives a word: it leaves the list, review and lists, and keeps everything for a restore. */
+export async function archiveConcept(db: LexiDatabase, conceptId: EntityId, options: { clock?: Clock } = {}) {
+  await db.run((stores) => stores.concepts.archive(conceptId, nowIso(options.clock)));
+}
+
+export async function restoreConcept(db: LexiDatabase, conceptId: EntityId) {
+  await db.run((stores) => stores.concepts.restore(conceptId));
 }
 
 export async function updateEntry(

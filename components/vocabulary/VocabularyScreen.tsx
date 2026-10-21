@@ -12,9 +12,11 @@ import {
   collectTags,
   groupVocabulary,
   listVocabulary,
+  restoreConcept,
   vocabularyCounts,
   type ConceptWithEntries,
   type VocabularyGrouping,
+  type VocabularyShow,
 } from "@/application/vocabulary";
 import type { ReviewStatus } from "@/domain/entities";
 import { LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
@@ -138,6 +140,8 @@ export function VocabularyScreen() {
   const [language, setLanguage] = useState<LanguageCode | "all">("all");
   const [tag, setTag] = useState<string>("all");
   const [grouping, setGrouping] = useState<VocabularyGrouping>("none");
+  const [show, setShow] = useState<VocabularyShow>("active");
+  const [archived, setArchived] = useState<{ id: string; label: string } | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -168,8 +172,8 @@ export function VocabularyScreen() {
   const { data: counts } = useLiveQuery((database) => vocabularyCounts(database), []);
   const { data: tags = [] } = useLiveQuery((database) => collectTags(database), []);
   const { data: rows = [], loading } = useLiveQuery(
-    (database) => listVocabulary(database, { query: debounced, language, tag }),
-    [debounced, language, tag],
+    (database) => listVocabulary(database, { query: debounced, language, tag, show }),
+    [debounced, language, tag, show],
   );
 
   const groups = useMemo(() => groupVocabulary(rows, grouping), [rows, grouping]);
@@ -229,6 +233,10 @@ export function VocabularyScreen() {
         db={db}
         onClose={closePanel}
         onSelect={select}
+        onArchived={(id, label) => {
+          setSelectedId(null);
+          setArchived({ id, label });
+        }}
         // Docked beside the list, focus stays in the list so the arrow keys keep working.
         focusOnChange={!wide}
       />
@@ -250,6 +258,22 @@ export function VocabularyScreen() {
       {error && (
         <p className="rounded-[var(--radius-inner)] bg-[var(--color-icon-tile-warm)] p-[var(--space-3)] text-[length:var(--text-label)]">
           {error}
+        </p>
+      )}
+
+      {archived && (
+        <p role="status" className="card-sub flex items-center gap-[var(--space-2)]">
+          Archived {archived.label}. It is out of your lists and reviews, and kept under Archived.
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              if (db) void restoreConcept(db, archived.id);
+              setArchived(null);
+            }}
+          >
+            Undo
+          </button>
         </p>
       )}
 
@@ -303,6 +327,22 @@ export function VocabularyScreen() {
                 </select>
               </>
             )}
+            <label className="sr-only" htmlFor="vocabulary-show">
+              Show
+            </label>
+            <select
+              id="vocabulary-show"
+              value={show}
+              onChange={(event) => {
+                setShow(event.target.value as VocabularyShow);
+                setSelectedId(null);
+              }}
+              className="rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
+            >
+              <option value="active">All words</option>
+              <option value="due">Due now</option>
+              <option value="archived">Archived</option>
+            </select>
             <label className="sr-only" htmlFor="vocabulary-grouping">
               Group words
             </label>
