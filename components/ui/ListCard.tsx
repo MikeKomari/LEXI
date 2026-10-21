@@ -16,9 +16,8 @@ type ListCardProps = {
 };
 
 /*
- * The tinted card from the design. User lists (LEXI-020) are not built yet, so
- * on the dashboard it carries the next useful step instead, and every figure on
- * it comes from local data.
+ * The tinted card from the design. On the dashboard it carries the next useful
+ * step and the user's own lists; every figure on it comes from local data.
  */
 export function ListCard({ name, description, meta, href, action, tint, index }: ListCardProps) {
   return (
