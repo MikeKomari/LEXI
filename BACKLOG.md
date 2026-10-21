@@ -58,6 +58,7 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-036 — LEXI's own visual identity | Done | TSD D-025, [DESIGN.md](DESIGN.md). Re-picked palette with a plum `--color-action`, Bricolage Grotesque display face, three-stroke logo, due count on the Review tab in place of the bell. Layout unchanged; 302 tests and the production build pass. |
 | LEXI-037 — Backup reminder | Done | `lib/last-backup.ts` (TSD D-027), `components/dashboard/BackupReminderCard.tsx`, last-download line on `/transfer`; `tests/unit/domain/last-backup.test.ts`, `tests/unit/components/backup-reminder.test.tsx`. |
 | LEXI-038 — Bulk edits in Vocabulary | Done | `application/bulk.ts` (TSD D-028), `components/vocabulary/BulkBar.tsx`, Select mode in `VocabularyScreen`; `tests/unit/application/bulk.test.ts`, bulk cases in `tests/unit/components/vocabulary.test.tsx`. |
+| LEXI-039 — Merge duplicate words | Done | `domain/duplicates.ts`, `application/merge.ts` (TSD D-029), Possible duplicates view and the panel's Same word as section; `tests/unit/domain/duplicates.test.ts`, `tests/unit/application/merge.test.ts`, merge case in `tests/unit/components/vocabulary.test.tsx`. |
 | LEXI-028 — Implement the design token layer | Done | `tokens.css`, `app/globals.css` |
 | LEXI-029 — Build the application shell | Done | `components/shell/` |
 | LEXI-030 — Build the design component set | Done | `components/ui/`, `components/dashboard/` |

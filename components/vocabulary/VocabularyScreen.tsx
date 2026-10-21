@@ -10,6 +10,7 @@ import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
 import { BulkBar, type BulkResult } from "./BulkBar";
 import { bulkChangeSize, undoBulkChange } from "@/application/bulk";
+import { undoMerge, type MergeReceipt } from "@/application/merge";
 import {
   collectTags,
   groupVocabulary,
@@ -171,6 +172,7 @@ export function VocabularyScreen() {
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const anchorRef = useRef<string | null>(null);
   const [bulk, setBulk] = useState<BulkResult | null>(null);
+  const [merged, setMerged] = useState<{ receipt: MergeReceipt; keptLabel: string } | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 140);
@@ -305,6 +307,9 @@ export function VocabularyScreen() {
           setSelectedId(null);
           setArchived({ id, label });
         }}
+        onMerged={(receipt) =>
+          setMerged({ receipt, keptLabel: rows.find((row) => row.concept.id === receipt.keptId)?.concept.label ?? "this word" })
+        }
         // Docked beside the list, focus stays in the list so the arrow keys keep working.
         focusOnChange={!wide}
       />
@@ -338,6 +343,22 @@ export function VocabularyScreen() {
             onClick={() => {
               if (db) void restoreConcept(db, archived.id);
               setArchived(null);
+            }}
+          >
+            Undo
+          </button>
+        </p>
+      )}
+
+      {merged && (
+        <p role="status" className="card-sub flex items-center gap-[var(--space-2)]">
+          Merged {merged.receipt.droppedLabel} into {merged.keptLabel}. The old word is kept under Archived.
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              if (db) void undoMerge(db, merged.receipt);
+              setMerged(null);
             }}
           >
             Undo
@@ -428,6 +449,7 @@ export function VocabularyScreen() {
               <option value="active">All words</option>
               <option value="due">Due now</option>
               <option value="tricky">Tricky words</option>
+              <option value="duplicates">Possible duplicates</option>
               <option value="archived">Archived</option>
             </select>
             <label className="sr-only" htmlFor="vocabulary-grouping">
