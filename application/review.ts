@@ -362,3 +362,55 @@ export async function reviewActivity(
   const log = await db.read((stores) => stores.reviewLog.since(start.toISOString()));
   return bucketReviewLog(log, days, today);
 }
+
+export type ForecastDay = {
+  /** Local date, YYYY-MM-DD. */
+  date: string;
+  /** Cards in rotation that fall due that day. Today also holds everything overdue. */
+  due: number;
+};
+
+/**
+ * How many reviews each of the next `days` local days will bring, today
+ * first. Only cards already in rotation count: brand-new cards come in at the
+ * daily new-card pace, not on a date.
+ */
+export function bucketForecast(states: readonly ReviewState[], days: number, today: Date): ForecastDay[] {
+  const buckets: ForecastDay[] = [];
+  const index = new Map<string, ForecastDay>();
+  for (let offset = 0; offset < days; offset += 1) {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+    const bucket = { date: localDateKey(day), due: 0 };
+    buckets.push(bucket);
+    index.set(bucket.date, bucket);
+  }
+  const todayKey = localDateKey(today);
+  for (const state of states) {
+    if (state.lastReviewedAt === null) continue;
+    const key = localDateKey(new Date(state.dueAt));
+    const bucket = key < todayKey ? buckets[0] : index.get(key);
+    if (bucket) bucket.due += 1;
+  }
+  return buckets;
+}
+
+export async function reviewForecast(
+  db: LexiDatabase,
+  options: { clock?: Clock; days?: number } = {},
+): Promise<ForecastDay[]> {
+  const today = options.clock?.() ?? new Date();
+  return db.read(async (stores) => {
+    const [concepts, entries, states] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.reviewStates.all(),
+    ]);
+    const live = new Set(concepts.map((concept) => concept.id));
+    const liveEntries = new Set(entries.filter((entry) => live.has(entry.conceptId)).map((entry) => entry.id));
+    return bucketForecast(
+      states.filter((state) => liveEntries.has(state.languageEntryId)),
+      options.days ?? 7,
+      today,
+    );
+  });
+}
