@@ -93,7 +93,8 @@ describe("the import and export screen", () => {
     const replace = screen.getByRole("button", { name: /replace with this backup/i });
     expect((replace as HTMLButtonElement).disabled).toBe(true);
 
-    await user.click(screen.getByLabelText(/I understand/));
+    // The confirmation names what is stored, so it appears once the summary has loaded.
+    await user.click(await screen.findByLabelText(/I understand/));
     await user.click(replace);
     await screen.findByText(/Restored\./);
     expect(await storedConcepts()).toBe(1);
