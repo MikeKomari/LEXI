@@ -97,4 +97,47 @@ describe("the review screen", () => {
     // Stats reload once the rating is written; after that nothing is due.
     await waitFor(() => expect(screen.queryByRole("button", { name: /review \d+ more/i })).toBeNull());
   });
+
+  it("offers to practise cards that are not due yet", async () => {
+    await seed(["茶"]);
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run((stores) =>
+      stores.reviewStates.put({
+        languageEntryId: "ent_茶",
+        status: "learning",
+        mastery: 20,
+        dueAt: "2999-01-01T00:00:00.000Z",
+        interval: 3,
+        repetitions: 1,
+        lapses: 0,
+        lastReviewedAt: AT,
+      }),
+    );
+    db.close();
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: /practise 1 card anyway/i }));
+    await screen.findByText("Card 1 of 1");
+  });
+
+  it("studies one list chosen from the picker", async () => {
+    await seed(["茶", "水", "饭"]);
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run(async (stores) => {
+      await stores.lists.put({ id: "lst_drinks", name: "Drinks", description: "", createdAt: AT, updatedAt: AT });
+      await stores.listMemberships.putMany([
+        { listId: "lst_drinks", targetId: "cpt_茶", targetType: "concept", position: 0 },
+        { listId: "lst_drinks", targetId: "cpt_水", targetType: "concept", position: 1 },
+      ]);
+    });
+    db.close();
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("Card 1 of 3");
+    await screen.findByRole("option", { name: "Drinks (2)" });
+    await user.selectOptions(screen.getByLabelText("Study"), "lst_drinks");
+    await screen.findByText("Card 1 of 2");
+  });
 });

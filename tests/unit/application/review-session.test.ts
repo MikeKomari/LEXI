@@ -90,6 +90,25 @@ describe("a review session", () => {
     expect(queue[0]?.entry.id).toBe("ent_ko");
   });
 
+  it("studies only the words it is given, as for one list", async () => {
+    await seedTea();
+    await db.run(async (stores) => {
+      await stores.concepts.put({
+        id: "cpt_water",
+        label: "water",
+        notes: "",
+        tags: [],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+      await stores.languageEntries.put(entry("ent_water", "cpt_water", "zh", "水"));
+    });
+
+    const queue = await listReviewQueue(db, { conceptIds: ["cpt_water"] }, { clock });
+    expect(queue.map((item) => item.entry.id)).toEqual(["ent_water"]);
+    expect(await listReviewQueue(db, { conceptIds: [] }, { clock })).toEqual([]);
+  });
+
   it("carries the concept's other languages for the back of the card", async () => {
     await seedTea();
     const [first] = await listReviewQueue(db, { language: "zh" }, { clock });
