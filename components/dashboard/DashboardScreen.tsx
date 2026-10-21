@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
 import { ListCard } from "../ui/ListCard";
 import { RankedRow } from "../ui/RankedRow";
 import { useLiveQuery } from "../useLiveQuery";
@@ -9,6 +11,8 @@ import { DashboardGreeting } from "./DashboardGreeting";
 import { ReviewActivityCard } from "./ReviewActivityCard";
 import { dashboardSummary } from "@/application/dashboard";
 import { listLists } from "@/application/lists";
+import { listTrickyWords } from "@/application/vocabulary";
+import { LANGUAGE_TAG } from "@/domain/language";
 import { LANGUAGES } from "@/lib/profile";
 
 function plural(count: number, one: string, many: string): string {
@@ -18,6 +22,7 @@ function plural(count: number, one: string, many: string): string {
 export function DashboardScreen() {
   const { data: summary } = useLiveQuery((db) => dashboardSummary(db), []);
   const { data: lists = [] } = useLiveQuery((db) => listLists(db), []);
+  const { data: tricky = [] } = useLiveQuery((db) => listTrickyWords(db, 5), []);
   const zh = summary?.byLanguage.zh;
   // Lists with the most cards waiting first, so the stack points at what to study.
   const topLists = [...lists].filter((entry) => entry.size > 0).sort((a, b) => b.due - a.due).slice(0, 3);
@@ -122,6 +127,31 @@ export function DashboardScreen() {
                   />
                 ))}
               </div>
+            </Card>
+          )}
+
+          {tricky.length > 0 && (
+            <Card
+              title="Tricky words"
+              subtitle="Cards you have forgotten three times or more"
+              control={
+                <Link href="/review?list=tricky" className="pill pill-action h-8 text-[length:var(--text-caption)]">
+                  Study them
+                  <Icon name="arrow-right" size={16} />
+                </Link>
+              }
+            >
+              <ul className="flex flex-col gap-[var(--space-2)]">
+                {tricky.map((row) => (
+                  <li key={row.entry.id} className="flex items-baseline gap-[var(--space-3)]">
+                    <span lang={LANGUAGE_TAG[row.entry.language]} className={`cjk-${row.entry.language} text-[length:var(--text-course-title)]`}>
+                      {row.entry.writtenForm}
+                    </span>
+                    <span className="card-sub min-w-0 flex-1 truncate">{row.concept.label}</span>
+                    <span className="chip">{plural(row.lapses, "lapse", "lapses")}</span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
         </div>

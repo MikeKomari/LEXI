@@ -8,6 +8,7 @@ import {
   collectTags,
   getConceptDetail,
   groupVocabulary,
+  listTrickyWords,
   listVocabulary,
   moveExample,
   removeExample,
@@ -401,6 +402,24 @@ describe("ordering examples", () => {
     await moveExample(db, c.value.id, -1);
     detail = await getConceptDetail(db, "cpt_x");
     expect(detail?.examples.map((example) => example.text)).toEqual(["三", "二"]);
+  });
+});
+
+describe("tricky words", () => {
+  it("lists entries forgotten three times or more, most lapses first", async () => {
+    await seedConcept();
+    const states = await db.read((stores) => stores.reviewStates.all());
+    expect(states.length).toBeGreaterThanOrEqual(2);
+    await db.run((stores) =>
+      stores.reviewStates.putMany([
+        { ...states[0]!, lapses: 3 },
+        { ...states[1]!, lapses: 2 },
+      ]),
+    );
+
+    const tricky = await listTrickyWords(db);
+    expect(tricky.map((row) => row.entry.id)).toEqual([states[0]!.languageEntryId]);
+    expect((await listVocabulary(db, { show: "tricky" })).length).toBe(1);
   });
 });
 

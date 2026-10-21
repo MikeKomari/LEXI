@@ -26,6 +26,13 @@ export function reviewStatusRank(status: ReviewStatus): number {
   return STATUS_LADDER.indexOf(status);
 }
 
+/** Lapses after which a card counts as tricky: one you keep forgetting and may need to study differently. */
+export const TRICKY_LAPSES = 3;
+
+export function isTricky(state: ReviewState | undefined): boolean {
+  return (state?.lapses ?? 0) >= TRICKY_LAPSES;
+}
+
 export function isMastered(status: ReviewStatus): boolean {
   return status === "mastered";
 }
