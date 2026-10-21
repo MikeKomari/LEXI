@@ -89,3 +89,16 @@ export function readCsv(text: string): CsvTable {
   }
   return { delimiter: best, rows: parseCsvRows(source, best) };
 }
+
+function quoteField(value: string, delimiter: string): string {
+  return value.includes(delimiter) || /["\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/**
+ * Writes rows as CSV with CRLF line ends. The byte order mark lets
+ * spreadsheet programs recognise UTF-8, so Chinese, Japanese and Korean
+ * survive being opened in one; readCsv drops it again.
+ */
+export function writeCsv(rows: readonly (readonly string[])[], delimiter = ","): string {
+  return `\ufeff${rows.map((row) => row.map((field) => quoteField(field, delimiter)).join(delimiter)).join("\r\n")}\r\n`;
+}

@@ -7,11 +7,13 @@ import { Icon } from "../ui/Icon";
 import { useLexiDatabase } from "../DatabaseProvider";
 import {
   commitLegacyImport,
+  exportVocabularyCsv,
   previewLegacyImport,
   type LegacyImportPreview,
   type LegacyImportResult,
 } from "@/application/legacy-import";
 import { LEGACY_COLUMNS } from "@/domain/legacy-csv";
+import { downloadText } from "@/lib/download";
 
 const SAMPLE_ROWS = 5;
 
@@ -23,6 +25,19 @@ export function CsvImportCard() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<LegacyImportResult | null>(null);
   const [error, setError] = useState("");
+  const [exportNote, setExportNote] = useState("");
+
+  const download = async () => {
+    if (!db) return;
+    const exported = await exportVocabularyCsv(db);
+    downloadText(`lexi-vocabulary-${new Date().toISOString().slice(0, 10)}.csv`, exported.text, "text/csv");
+    setExportNote(
+      `${exported.words} words written.` +
+        (exported.skippedWithoutChinese > 0
+          ? ` ${exported.skippedWithoutChinese} with no Chinese entry were left out, since the sheet is keyed on ${LEGACY_COLUMNS.hanzi}.`
+          : ""),
+    );
+  };
 
   const reset = () => {
     setPreview(null);
@@ -52,15 +67,27 @@ export function CsvImportCard() {
 
   return (
     <Card
-      title="Import a vocabulary CSV"
-      subtitle={`A spreadsheet with a "${LEGACY_COLUMNS.hanzi}" column, one word per row`}
+      title="Vocabulary spreadsheet"
+      subtitle={`CSV with a "${LEGACY_COLUMNS.hanzi}" column, one word per row`}
+      control={
+        <button type="button" onClick={() => void download()} disabled={!db} className="pill pill-muted">
+          <Icon name="download" size={16} />
+          Download as CSV
+        </button>
+      }
     >
       <p className="card-sub">
         LEXI reads the {Object.keys(LEGACY_COLUMNS).length} columns of the original vocabulary sheet by
         name: Chinese, pinyin, meaning, an example, Japanese and Korean equivalents, collocations,
         review status and tags. Columns it does not use are kept with the word, not dropped. Words you
-        already have are skipped.
+        already have are skipped. Downloading writes the same columns, so the file opens in any
+        spreadsheet and imports back.
       </p>
+      {exportNote && (
+        <p role="status" className="card-sub">
+          {exportNote}
+        </p>
+      )}
 
       <div className="flex flex-col gap-[var(--space-1)]">
         <label className="card-sub" htmlFor="csv-file">

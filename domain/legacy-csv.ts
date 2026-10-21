@@ -1,5 +1,5 @@
 import type { ReviewStatus } from "./entities";
-import { readCsv } from "./csv";
+import { readCsv, writeCsv } from "./csv";
 import { normalizePinyin } from "./pinyin";
 
 /*
@@ -240,4 +240,23 @@ export function masteryForStatus(status: ReviewStatus): number {
     default:
       return 0;
   }
+}
+
+/** One word in the legacy layout. Every field is plain text; empty means blank. */
+export type LegacyCsvRecord = Record<ColumnKey, string>;
+
+const HEADER = Object.values(LEGACY_COLUMNS);
+const KEYS = Object.keys(LEGACY_COLUMNS) as ColumnKey[];
+
+export function emptyLegacyRecord(): LegacyCsvRecord {
+  return Object.fromEntries(KEYS.map((key) => [key, ""])) as LegacyCsvRecord;
+}
+
+/** The status as the original sheet wrote it: "Learning", "Mastered", or blank for new. */
+export function legacyStatusLabel(status: ReviewStatus): string {
+  return status === "new" ? "" : status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function writeLegacyCsv(records: readonly LegacyCsvRecord[]): string {
+  return writeCsv([HEADER, ...records.map((record) => KEYS.map((key) => record[key]))]);
 }

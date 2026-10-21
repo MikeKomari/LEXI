@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LexiDatabase } from "@/application/repositories";
-import { commitLegacyImport, previewLegacyImport } from "@/application/legacy-import";
+import { commitLegacyImport, exportVocabularyCsv, previewLegacyImport } from "@/application/legacy-import";
+import { readLegacyCsv } from "@/domain/legacy-csv";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
 const CSV = readFileSync(new URL("../../fixtures/legacy-import/seventeen-columns.csv", import.meta.url), "utf8");
@@ -103,3 +104,50 @@ describe("commitLegacyImport", () => {
     expect(filled.label).toBe("to solve a problem");
   });
 });
+
+describe("exportVocabularyCsv", () => {
+  it("writes every word in the 17-column layout and reads back the same", async () => {
+    await importAll();
+    const exported = await exportVocabularyCsv(db);
+    expect(exported.words).toBe(6);
+    expect(exported.text.startsWith("\ufeff汉字,Pinyin,Meaning (EN)")).toBe(true);
+
+    const byForm = (rows: ReturnType<typeof readLegacyCsv>["rows"]) =>
+      [...rows].sort((a, b) => a.zh.writtenForm.localeCompare(b.zh.writtenForm));
+    const original = byForm(readLegacyCsv(CSV).rows);
+    const again = readLegacyCsv(exported.text);
+    expect(again.problems).toEqual([]);
+    const shape = (row: (typeof original)[number]) => [
+      row.zh,
+      row.ja?.writtenForm,
+      row.ko?.writtenForm,
+      row.status,
+      row.tags,
+      row.collocations,
+      row.example,
+    ];
+    expect(byForm(again.rows).map(shape)).toEqual(original.map(shape));
+    const study = again.rows.find((row) => row.zh.writtenForm === "学习")!;
+    expect(study.legacyFields["Part of Speech"]).toBe("Verb");
+  });
+
+  it("leaves out words with no Chinese entry and says how many", async () => {
+    await db.run(async (stores) => {
+      await stores.concepts.put({ id: "cpt_ja", label: "only Japanese", notes: "", tags: [], createdAt: AT.toISOString(), updatedAt: AT.toISOString() });
+      await stores.languageEntries.put({
+        id: "ent_ja",
+        conceptId: "cpt_ja",
+        language: "ja",
+        writtenForm: "猫",
+        reading: "ねこ",
+        meaning: "cat",
+        notes: "",
+        createdAt: AT.toISOString(),
+        updatedAt: AT.toISOString(),
+      });
+    });
+    const exported = await exportVocabularyCsv(db);
+    expect(exported).toMatchObject({ words: 0, skippedWithoutChinese: 1 });
+  });
+});
+

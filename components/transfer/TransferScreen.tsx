@@ -19,18 +19,10 @@ import {
 } from "@/application/backup";
 import type { Backup } from "@/domain/backup";
 import type { DomainIssue } from "@/domain/errors";
+import { downloadText } from "@/lib/download";
 
-/** Hands a backup to the browser as a file download. Nothing leaves the device. */
 export function downloadBackup(backup: Backup): void {
-  const blob = new Blob([serializeBackup(backup)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = backupFileName(backup);
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  downloadText(backupFileName(backup), serializeBackup(backup), "application/json");
 }
 
 function formatDate(iso: string): string {
