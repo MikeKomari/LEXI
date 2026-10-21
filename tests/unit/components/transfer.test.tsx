@@ -103,3 +103,22 @@ describe("the import and export screen", () => {
     expect(await storedConcepts()).toBe(0);
   });
 });
+
+describe("the CSV import card", () => {
+  it("previews a CSV and imports it", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByText("Language entries");
+
+    const csv = "汉字,Pinyin,Meaning (EN),Japanese Equivalent\n茶,cha2,tea,お茶\n水,shuǐ,water,";
+    await user.upload(screen.getByLabelText("CSV file"), new File([csv], "words.csv", { type: "text/csv" }));
+
+    const importButton = await screen.findByRole("button", { name: "Import 2 words" });
+    expect(screen.getByText("chá")).toBeDefined();
+    expect(await storedConcepts()).toBe(0);
+
+    await user.click(importButton);
+    await screen.findByText(/Imported 2 words/);
+    expect(await storedConcepts()).toBe(2);
+  });
+});

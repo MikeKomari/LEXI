@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Card } from "../ui/Card";
+import { CsvImportCard } from "./CsvImportCard";
 import { Icon } from "../ui/Icon";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
@@ -327,6 +328,8 @@ export function TransferScreen() {
           </div>
         )}
       </Card>
+
+      <CsvImportCard />
     </>
   );
 }
