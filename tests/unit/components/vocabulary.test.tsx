@@ -217,3 +217,43 @@ describe("bulk edits in the vocabulary screen", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /学生.*school · drink/ })).toBeNull());
   });
 });
+
+describe("merging duplicates from the vocabulary screen", () => {
+  beforeEach(async () => {
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run(async (stores) => {
+      await stores.concepts.put({ id: "cpt_pupil", label: "pupil", notes: "", tags: [], createdAt: AT, updatedAt: AT });
+      await stores.languageEntries.put({
+        id: "ent_pupil",
+        conceptId: "cpt_pupil",
+        language: "zh",
+        writtenForm: "学生",
+        reading: "xuésheng",
+        meaning: "pupil",
+        notes: "",
+        createdAt: AT,
+        updatedAt: AT,
+      });
+    });
+    db.close();
+  });
+
+  it("lists possible duplicates, merges one into the open word, and undoes it", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByRole("button", { name: /学习/ });
+
+    await user.selectOptions(screen.getByLabelText("Show"), "duplicates");
+    await waitFor(() => expect(document.querySelectorAll("[data-row]")).toHaveLength(2));
+
+    await user.click(screen.getByRole("button", { name: /学生.*student/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    await user.click(await within(panel).findByRole("button", { name: "Merge pupil into student" }));
+
+    await screen.findByText(/Merged pupil into student/);
+    await waitFor(() => expect(document.querySelectorAll("[data-row]")).toHaveLength(0));
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-row]")).toHaveLength(2));
+  });
+});
