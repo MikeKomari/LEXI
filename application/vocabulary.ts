@@ -15,11 +15,12 @@ import { fail, issue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { LanguageCode } from "@/domain/language";
 import { relationshipLabel } from "@/domain/relationships";
+import { isTricky } from "@/domain/review";
 import { buildCharacterIndex, characterLinksFor, type CharacterLink } from "@/domain/characters";
 import type { Clock, IdSource } from "./capture";
 
-/** Which words a list shows: live ones, live ones with a card due now, or archived ones. */
-export type VocabularyShow = "active" | "due" | "archived";
+/** Which words a list shows: live ones, ones with a card due now, ones you keep forgetting, or archived ones. */
+export type VocabularyShow = "active" | "due" | "tricky" | "archived";
 
 export type VocabularyFilter = {
   query?: string;
@@ -145,6 +146,7 @@ export async function listVocabulary(
         if (show === "due" && !row.entries.some((entry) => (stateByEntry.get(entry.id)?.dueAt ?? at) <= at)) {
           return false;
         }
+        if (show === "tricky" && !row.entries.some((entry) => isTricky(stateByEntry.get(entry.id)))) return false;
         return row.entries.length > 0 && conceptMatches(row.concept, row.entries, { ...filter, includeArchived });
       })
       .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
@@ -523,3 +525,33 @@ export function groupVocabulary(
   if (loners.length > 0) groups.push({ key: "char:none", title: "No shared character", rows: loners });
   return groups;
 }
+
+export type TrickyWord = {
+  concept: Concept;
+  entry: LanguageEntry;
+  lapses: number;
+};
+
+/** Entries you keep forgetting, most lapses first. One row per entry, since each language is reviewed on its own. */
+export async function listTrickyWords(db: LexiDatabase, limit = Number.POSITIVE_INFINITY): Promise<TrickyWord[]> {
+  return db.read(async (stores) => {
+    const [concepts, entries, states] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.reviewStates.all(),
+    ]);
+    const conceptById = new Map(concepts.map((concept) => [concept.id, concept]));
+    const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+    const rows: TrickyWord[] = [];
+    for (const state of states) {
+      if (!isTricky(state)) continue;
+      const entry = entryById.get(state.languageEntryId);
+      const concept = entry && conceptById.get(entry.conceptId);
+      if (entry && concept) rows.push({ concept, entry, lapses: state.lapses });
+    }
+    return rows
+      .sort((a, b) => b.lapses - a.lapses || a.concept.label.localeCompare(b.concept.label))
+      .slice(0, limit);
+  });
+}
+

@@ -341,6 +341,7 @@ export function VocabularyScreen() {
             >
               <option value="active">All words</option>
               <option value="due">Due now</option>
+              <option value="tricky">Tricky words</option>
               <option value="archived">Archived</option>
             </select>
             <label className="sr-only" htmlFor="vocabulary-grouping">
