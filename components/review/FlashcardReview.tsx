@@ -20,6 +20,10 @@ import { listConceptIds, listLists } from "@/application/lists";
 import type { ReviewRating } from "@/domain/review";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import { speak } from "@/lib/speech";
+import { clozeFor, type Cloze } from "@/domain/cloze";
+import type { Example } from "@/domain/entities";
+import { saveReviewPreferences, NEW_PER_DAY_MAX, type CardDirection } from "@/lib/review-preferences";
+import { useReviewPreferences } from "../useReviewPreferences";
 
 const LANGUAGE_FILTERS = ["All", "Chinese", "Japanese", "Korean"] as const;
 type LanguageFilter = (typeof LANGUAGE_FILTERS)[number];
@@ -40,20 +44,161 @@ const RATINGS: readonly { rating: ReviewRating; label: string; key: string; clas
 
 type ActiveCardProps = {
   card: ReviewQueueItem;
+  direction: CardDirection;
   isFlipped: boolean;
   onFlip: () => void;
   onRate: (rating: ReviewRating) => void;
 };
 
-function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
+/** The direction a card is actually asked in. Context needs an example that contains the word. */
+export function effectiveDirection(card: ReviewQueueItem, direction: CardDirection): {
+  direction: CardDirection;
+  cloze?: { cloze: Cloze; example: Example };
+} {
+  if (direction !== "context") return { direction };
+  for (const example of card.examples) {
+    const cloze = clozeFor(example.text, card.entry.writtenForm, card.entry.language);
+    if (cloze) return { direction, cloze: { cloze, example } };
+  }
+  return { direction: "recall" };
+}
+
+function SiblingForms({ card }: { card: ReviewQueueItem }) {
+  if (card.siblings.length === 0) return null;
+  return (
+    <span className="flex flex-wrap justify-center gap-[var(--space-2)]">
+      {card.siblings.map((sibling) => (
+        <span
+          key={sibling.id}
+          className="flex items-baseline gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--color-surface-pill)] px-[var(--space-3)] py-[var(--space-1)]"
+        >
+          <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+            {LANGUAGE_LABELS[sibling.language].nativeLabel}
+          </span>
+          <span lang={LANGUAGE_TAG[sibling.language]} className={`cjk-${sibling.language} text-[length:var(--text-body)]`}>
+            {sibling.writtenForm}
+          </span>
+          {sibling.reading && (
+            <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{sibling.reading}</span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ExampleBox({ example, lang }: { example: Example; lang: string }) {
+  return (
+    <span className="mt-[var(--space-3)] flex flex-col gap-[var(--space-1)] rounded-[var(--radius-inner)] bg-[var(--color-surface)] p-[var(--space-3)] text-left">
+      <span lang={lang} className="cjk text-[length:var(--text-label)] text-[var(--color-ink)]">
+        {example.text}
+      </span>
+      {example.translation && (
+        <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{example.translation}</span>
+      )}
+    </span>
+  );
+}
+
+const BIG_WORD = "select-none text-5xl font-[number:var(--weight-medium)] text-[var(--color-ink)] md:text-6xl";
+
+function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate }: ActiveCardProps) {
   const firstExample = card.examples[0];
   const lang = LANGUAGE_TAG[card.entry.language];
+  const { direction, cloze } = effectiveDirection(card, preferred);
+  const languageLabel = LANGUAGE_LABELS[card.entry.language].label;
+  // Before the answer shows, hearing the word would give it away unless the word is the question.
+  const canListen = isFlipped || direction === "recognise";
+
+  const word = (
+    <span lang={lang} className={`cjk-${card.entry.language} ${BIG_WORD}`}>
+      {card.entry.writtenForm}
+    </span>
+  );
+
+  let front: React.ReactNode;
+  let hint: string;
+  let answer: React.ReactNode;
+
+  if (direction === "recall") {
+    front = (
+      <>
+        <span className="max-w-[520px] text-[length:var(--text-stat)] leading-tight font-[number:var(--weight-medium)] text-[var(--color-ink)]">
+          {card.entry.meaning || card.concept.label}
+        </span>
+        <SiblingForms card={card} />
+      </>
+    );
+    hint = `Say it in ${languageLabel}, then tap to check`;
+    answer = (
+      <>
+        {word}
+        {card.entry.reading && (
+          <span className="text-[length:var(--text-card-title)] font-[number:var(--weight-medium)] text-[var(--color-ink-muted)]">
+            {card.entry.reading}
+          </span>
+        )}
+        {firstExample && <ExampleBox example={firstExample} lang={lang} />}
+      </>
+    );
+  } else if (direction === "context" && cloze) {
+    front = (
+      <>
+        <span lang={lang} className="cjk max-w-[560px] text-[length:var(--text-card-title)] leading-relaxed text-[var(--color-ink)]">
+          {cloze.cloze.before}
+          <span
+            aria-label="blank"
+            className="mx-1 inline-block min-w-[3em] border-b-2 border-[var(--color-accent-lavender-strong)] align-baseline"
+          >
+            {isFlipped ? (
+              <span className="font-[number:var(--weight-medium)] text-[var(--color-action)]">{cloze.cloze.hidden}</span>
+            ) : (
+              "\u00a0"
+            )}
+          </span>
+          {cloze.cloze.after}
+        </span>
+        {cloze.example.translation && <span className="card-sub">{cloze.example.translation}</span>}
+      </>
+    );
+    hint = "Which word fills the gap? Tap to check";
+    answer = (
+      <>
+        {word}
+        <span className="flex flex-col items-center gap-[var(--space-1)]">
+          {card.entry.reading && (
+            <span className="text-[length:var(--text-card-title)] text-[var(--color-ink-muted)]">{card.entry.reading}</span>
+          )}
+          <span className="text-[length:var(--text-body)]">{card.entry.meaning}</span>
+        </span>
+      </>
+    );
+  } else {
+    front = word;
+    hint = "Tap to reveal the reading and meaning";
+    answer = (
+      <>
+        {card.entry.reading && (
+          <span className="text-[length:var(--text-card-title)] font-[number:var(--weight-medium)] text-[var(--color-ink-muted)]">
+            {card.entry.reading}
+          </span>
+        )}
+        <span className="max-w-[480px] text-[length:var(--text-card-title)] text-[var(--color-ink)]">
+          {card.entry.meaning}
+        </span>
+        <span className="mt-[var(--space-2)]">
+          <SiblingForms card={card} />
+        </span>
+        {firstExample && <ExampleBox example={firstExample} lang={lang} />}
+      </>
+    );
+  }
 
   return (
     <Card className="min-h-[340px] justify-between">
       <div className="flex items-start justify-between gap-[var(--space-3)]">
         <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-          <Chip>{LANGUAGE_LABELS[card.entry.language].label}</Chip>
+          <Chip>{languageLabel}</Chip>
           {card.concept.tags.map((tag) => (
             <span key={tag} className="chip">
               {tag}
@@ -62,9 +207,9 @@ function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
         </div>
         <span className="flex items-center gap-[var(--space-2)]">
           <span className="hidden text-[length:var(--text-caption)] text-[var(--color-ink-muted)] md:inline">
-            Space to flip · 1–4 to rate · P to listen
+            Space to flip · 1–4 to rate{canListen ? " · P to listen" : ""}
           </span>
-          <SpeakButton text={card.entry.writtenForm} language={card.entry.language} />
+          {canListen && <SpeakButton text={card.entry.writtenForm} language={card.entry.language} />}
         </span>
       </div>
 
@@ -75,17 +220,10 @@ function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
         aria-label={isFlipped ? "Hide the answer" : "Show the answer"}
         className="my-[var(--space-4)] flex w-full flex-col items-center justify-center gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-8)] text-center transition-transform active:scale-[0.99]"
       >
-        <span
-          lang={lang}
-          className={`cjk-${card.entry.language} select-none text-5xl font-[number:var(--weight-medium)] text-[var(--color-ink)] md:text-6xl`}
-        >
-          {card.entry.writtenForm}
-        </span>
+        {front}
 
         {!isFlipped ? (
-          <span className="card-sub mt-[var(--space-3)] text-[length:var(--text-label)]">
-            Tap to reveal the reading and meaning
-          </span>
+          <span className="card-sub mt-[var(--space-3)] text-[length:var(--text-label)]">{hint}</span>
         ) : (
           <motion.span
             initial={{ opacity: 0, y: 8 }}
@@ -93,50 +231,7 @@ function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
             transition={{ duration: 0.2 }}
             className="mt-[var(--space-2)] flex flex-col items-center gap-[var(--space-2)]"
           >
-            {card.entry.reading && (
-              <span className="text-[length:var(--text-card-title)] font-[number:var(--weight-medium)] text-[var(--color-ink-muted)]">
-                {card.entry.reading}
-              </span>
-            )}
-            <span className="max-w-[480px] text-[length:var(--text-card-title)] text-[var(--color-ink)]">
-              {card.entry.meaning}
-            </span>
-
-            {card.siblings.length > 0 && (
-              <span className="mt-[var(--space-2)] flex flex-wrap justify-center gap-[var(--space-2)]">
-                {card.siblings.map((sibling) => (
-                  <span
-                    key={sibling.id}
-                    className="flex items-baseline gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--color-surface-pill)] px-[var(--space-3)] py-[var(--space-1)]"
-                  >
-                    <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
-                      {LANGUAGE_LABELS[sibling.language].nativeLabel}
-                    </span>
-                    <span lang={LANGUAGE_TAG[sibling.language]} className={`cjk-${sibling.language} text-[length:var(--text-body)]`}>
-                      {sibling.writtenForm}
-                    </span>
-                    {sibling.reading && (
-                      <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
-                        {sibling.reading}
-                      </span>
-                    )}
-                  </span>
-                ))}
-              </span>
-            )}
-
-            {firstExample && (
-              <span className="mt-[var(--space-3)] flex flex-col gap-[var(--space-1)] rounded-[var(--radius-inner)] bg-[var(--color-surface)] p-[var(--space-3)] text-left">
-                <span lang={lang} className="cjk text-[length:var(--text-label)] text-[var(--color-ink)]">
-                  {firstExample.text}
-                </span>
-                {firstExample.translation && (
-                  <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
-                    {firstExample.translation}
-                  </span>
-                )}
-              </span>
-            )}
+            {answer}
           </motion.span>
         )}
       </button>
@@ -169,6 +264,80 @@ function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
         </div>
       )}
     </Card>
+  );
+}
+
+const DIRECTION_OPTIONS: readonly { value: CardDirection; label: string; description: string }[] = [
+  { value: "recognise", label: "Recognise", description: "See the word, recall its reading and meaning." },
+  { value: "recall", label: "Recall", description: "See the meaning and your other languages, produce the word." },
+  { value: "context", label: "Context", description: "Fill the gap in an example sentence. Cards without one ask for recall." },
+];
+
+function SessionSettings() {
+  const preferences = useReviewPreferences();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col gap-[var(--space-3)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="pill pill-muted h-9 self-start text-[length:var(--text-label)]"
+      >
+        <Icon name={open ? "chevron-up" : "chevron-down"} size={16} />
+        Session settings
+      </button>
+      {open && (
+        <Card>
+          <fieldset className="flex flex-col gap-[var(--space-2)]">
+            <legend className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Ask cards as</legend>
+            {DIRECTION_OPTIONS.map((option) => (
+              <label key={option.value} className="flex items-start gap-[var(--space-2)] text-[length:var(--text-label)]">
+                <input
+                  type="radio"
+                  name="card-direction"
+                  value={option.value}
+                  checked={preferences.direction === option.value}
+                  onChange={() => saveReviewPreferences({ direction: option.value })}
+                  className="mt-1 accent-[var(--color-action)]"
+                />
+                <span>
+                  <span className="font-[number:var(--weight-medium)]">{option.label}.</span> {option.description}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap items-center gap-[var(--space-3)]">
+            <label htmlFor="new-per-day" className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
+              New cards a day
+            </label>
+            <input
+              id="new-per-day"
+              type="number"
+              min={0}
+              max={NEW_PER_DAY_MAX}
+              value={preferences.newPerDay}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (event.target.value !== "" && Number.isFinite(value)) saveReviewPreferences({ newPerDay: value });
+              }}
+              className="w-24 rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-3)] py-[var(--space-1)] text-[length:var(--text-label)]"
+            />
+            <span className="card-sub">Reviews you owe are never capped.</span>
+          </div>
+          <label className="flex items-center gap-[var(--space-2)] text-[length:var(--text-label)]">
+            <input
+              type="checkbox"
+              checked={preferences.speakOnReveal}
+              onChange={(event) => saveReviewPreferences({ speakOnReveal: event.target.checked })}
+              className="h-4 w-4 accent-[var(--color-action)]"
+            />
+            Say the word aloud when the answer shows
+          </label>
+        </Card>
+      )}
+    </div>
   );
 }
 
@@ -205,6 +374,7 @@ export function FlashcardReview() {
   const ratedEntry = useRef<string | null>(null);
   const loadTicket = useRef(0);
 
+  const preferences = useReviewPreferences();
   const { data: stats } = useLiveQuery((database) => reviewOverviewStats(database), []);
   const { data: lists = [] } = useLiveQuery((database) => listLists(database), []);
 
@@ -225,7 +395,11 @@ export function FlashcardReview() {
         language: filterToLanguage(filter),
         ...(listId ? { conceptIds: await listConceptIds(db, listId) } : {}),
       };
-      nextQueue = await listReviewQueue(db, { ...scope, includeNotDue: practice });
+      nextQueue = await listReviewQueue(db, {
+        ...scope,
+        includeNotDue: practice,
+        ...(practice ? {} : { newPerDay: preferences.newPerDay }),
+      });
       if (nextQueue.length === 0 && !practice) {
         waiting = (await listReviewQueue(db, { ...scope, includeNotDue: true })).length;
       }
@@ -244,7 +418,7 @@ export function FlashcardReview() {
     setIsFlipped(false);
     setReviewedCount(0);
     setLoading(false);
-  }, [db, filter, listId, practice]);
+  }, [db, filter, listId, practice, preferences.newPerDay]);
 
   useEffect(() => {
     void startSession();
@@ -253,6 +427,13 @@ export function FlashcardReview() {
   const currentCard = queue[currentIndex];
 
   const handleFlip = useCallback(() => setIsFlipped((prev) => !prev), []);
+
+  // Say the word once each time an answer is revealed, when that is switched on.
+  useEffect(() => {
+    if (isFlipped && currentCard && preferences.speakOnReveal) {
+      speak(currentCard.entry.writtenForm, currentCard.entry.language);
+    }
+  }, [isFlipped, currentCard, preferences.speakOnReveal]);
 
   const handleRating = useCallback(
     async (value: ReviewRating) => {
@@ -291,7 +472,7 @@ export function FlashcardReview() {
         return;
       }
 
-      if (event.key === "p" || event.key === "P") {
+      if ((event.key === "p" || event.key === "P") && (isFlipped || preferences.direction === "recognise")) {
         event.preventDefault();
         speak(currentCard.entry.writtenForm, currentCard.entry.language);
         return;
@@ -307,7 +488,7 @@ export function FlashcardReview() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentCard, handleFlip, handleRating, isFlipped]);
+  }, [currentCard, handleFlip, handleRating, isFlipped, preferences.direction]);
 
   const language = filterToLanguage(filter);
   const activeStats =
@@ -393,6 +574,8 @@ export function FlashcardReview() {
         </Card>
       )}
 
+      <SessionSettings />
+
       {loading ? (
         <Card>
           <p className="card-sub py-[var(--space-6)] text-center">Loading your cards</p>
@@ -471,6 +654,7 @@ export function FlashcardReview() {
             >
               <ActiveFlashcard
                 card={currentCard}
+                direction={preferences.direction}
                 isFlipped={isFlipped}
                 onFlip={handleFlip}
                 onRate={(value) => void handleRating(value)}
