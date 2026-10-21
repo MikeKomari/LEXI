@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
+import { SpeakButton } from "../ui/SpeakButton";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
@@ -18,6 +19,7 @@ import {
 import { listConceptIds, listLists } from "@/application/lists";
 import type { ReviewRating } from "@/domain/review";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
+import { speak } from "@/lib/speech";
 
 const LANGUAGE_FILTERS = ["All", "Chinese", "Japanese", "Korean"] as const;
 type LanguageFilter = (typeof LANGUAGE_FILTERS)[number];
@@ -58,8 +60,11 @@ function ActiveFlashcard({ card, isFlipped, onFlip, onRate }: ActiveCardProps) {
             </span>
           ))}
         </div>
-        <span className="hidden text-[length:var(--text-caption)] text-[var(--color-ink-muted)] md:inline">
-          Space to flip · 1–4 to rate
+        <span className="flex items-center gap-[var(--space-2)]">
+          <span className="hidden text-[length:var(--text-caption)] text-[var(--color-ink-muted)] md:inline">
+            Space to flip · 1–4 to rate · P to listen
+          </span>
+          <SpeakButton text={card.entry.writtenForm} language={card.entry.language} />
         </span>
       </div>
 
@@ -283,6 +288,12 @@ export function FlashcardReview() {
       if (event.key === " " || event.key === "Enter") {
         event.preventDefault();
         handleFlip();
+        return;
+      }
+
+      if (event.key === "p" || event.key === "P") {
+        event.preventDefault();
+        speak(currentCard.entry.writtenForm, currentCard.entry.language);
         return;
       }
 
