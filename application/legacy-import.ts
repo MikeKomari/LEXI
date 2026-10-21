@@ -17,10 +17,15 @@ import { fail, ok, type DomainIssue, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { LanguageCode } from "@/domain/language";
 import {
+  LEGACY_COLUMNS,
   LEGACY_SOURCE,
+  emptyLegacyRecord,
+  legacyStatusLabel,
   masteryForStatus,
   readLegacyCsv,
+  writeLegacyCsv,
   type LegacyCsvReading,
+  type LegacyCsvRecord,
   type LegacyRowDraft,
 } from "@/domain/legacy-csv";
 import { newReviewState } from "@/domain/review";
@@ -296,5 +301,86 @@ export async function commitLegacyImport(
       placeholders,
       skipped,
     });
+  });
+}
+
+export type VocabularyCsvExport = {
+  text: string;
+  words: number;
+  /** Words with no Chinese entry. The sheet is keyed on 汉字, so they are left out. */
+  skippedWithoutChinese: number;
+};
+
+/**
+ * Every live word in the original 17-column layout, ready for a spreadsheet,
+ * and readable again by the importer. Columns LEXI keeps only as legacy
+ * fields (part of speech, register, difficulty) come back from those fields.
+ */
+export async function exportVocabularyCsv(db: LexiDatabase): Promise<VocabularyCsvExport> {
+  return db.read(async (stores) => {
+    const [concepts, entries, examples, states, relationships, legacy] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.examples.all(),
+      stores.reviewStates.all(),
+      stores.relationships.all(),
+      stores.legacyFieldSets.all(),
+    ]);
+    const entriesByConcept = new Map<EntityId, LanguageEntry[]>();
+    for (const entry of entries) {
+      entriesByConcept.set(entry.conceptId, [...(entriesByConcept.get(entry.conceptId) ?? []), entry]);
+    }
+    const stateByEntry = new Map(states.map((state) => [state.languageEntryId, state]));
+    const legacyByConcept = new Map(legacy.map((set) => [set.recordId, set.fields]));
+    const zhForm = (conceptId: EntityId) =>
+      entriesByConcept.get(conceptId)?.find((entry) => entry.language === "zh")?.writtenForm;
+
+    const records: LegacyCsvRecord[] = [];
+    let skippedWithoutChinese = 0;
+
+    for (const concept of [...concepts].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.label.localeCompare(b.label),
+    )) {
+      const own = entriesByConcept.get(concept.id) ?? [];
+      if (own.length === 0) continue;
+      const zh = own.find((entry) => entry.language === "zh");
+      if (!zh) {
+        skippedWithoutChinese += 1;
+        continue;
+      }
+      const ja = own.find((entry) => entry.language === "ja");
+      const ko = own.find((entry) => entry.language === "ko");
+      const example = examples
+        .filter((item) => item.languageEntryId === zh.id)
+        .sort((a, b) => a.position - b.position)[0];
+      const fields = legacyByConcept.get(concept.id) ?? {};
+      const collocations = relationships
+        .filter((link) => link.type === "collocation" && link.sourceConceptId === concept.id)
+        .map((link) => zhForm(link.targetConceptId) ?? concepts.find((item) => item.id === link.targetConceptId)?.label)
+        .filter((form): form is string => Boolean(form));
+
+      records.push({
+        ...emptyLegacyRecord(),
+        hanzi: zh.writtenForm,
+        pinyin: zh.reading,
+        meaning: zh.meaning,
+        partOfSpeech: fields[LEGACY_COLUMNS.partOfSpeech] ?? "",
+        example: example?.text ?? "",
+        translation: example?.translation ?? "",
+        grammar: zh.notes,
+        register: fields[LEGACY_COLUMNS.register] ?? "",
+        collocations: collocations.join("/"),
+        japanese: ja?.writtenForm ?? "",
+        japaneseReading: ja?.reading ?? "",
+        korean: ko?.writtenForm ?? "",
+        koreanReading: ko?.reading ?? "",
+        nuance: concept.notes,
+        difficulty: fields[LEGACY_COLUMNS.difficulty] ?? "",
+        status: legacyStatusLabel(stateByEntry.get(zh.id)?.status ?? "new"),
+        tags: concept.tags.join(", "),
+      });
+    }
+
+    return { text: writeLegacyCsv(records), words: records.length, skippedWithoutChinese };
   });
 }
