@@ -35,7 +35,32 @@ export type ReviewQueueFilter = {
   includeNotDue?: boolean;
   /** Only these words, as when studying one list. Leave it out for every word. */
   conceptIds?: readonly EntityId[];
+  /**
+   * How many brand-new cards a day may bring in. Cards first rated since local
+   * midnight count against it, so a second session the same day gets only what
+   * is left. Leave it out for no cap.
+   */
+  newPerDay?: number;
 };
+
+/** Local midnight of the day `at` falls on. */
+export function startOfLocalDay(at: Date): Date {
+  const day = new Date(at);
+  day.setHours(0, 0, 0, 0);
+  return day;
+}
+
+/** Entries whose first ever rating was given at or after `since`. */
+function introducedSince(log: readonly ReviewLogEntry[], since: string): number {
+  const before = new Set<EntityId>();
+  const after = new Set<EntityId>();
+  for (const row of log) {
+    (row.reviewedAt < since ? before : after).add(row.languageEntryId);
+  }
+  let count = 0;
+  for (const id of after) if (!before.has(id)) count += 1;
+  return count;
+}
 
 // Chinese is the main language, so when two cards are equally due it comes first.
 const LANGUAGE_PRIORITY: Record<LanguageCode, number> = { zh: 0, ja: 1, ko: 2 };
@@ -48,11 +73,12 @@ export async function listReviewQueue(
   const at = nowIso(options.clock);
 
   return db.read(async (stores) => {
-    const [concepts, entries, examples, reviewStates] = await Promise.all([
+    const [concepts, entries, examples, reviewStates, log] = await Promise.all([
       stores.concepts.all(),
       stores.languageEntries.all(),
       stores.examples.all(),
       stores.reviewStates.all(),
+      filter.newPerDay === undefined ? Promise.resolve([]) : stores.reviewLog.all(),
     ]);
 
     const conceptById = new Map<EntityId, Concept>(concepts.map((concept) => [concept.id, concept]));
@@ -105,7 +131,7 @@ export async function listReviewQueue(
      * words never pushes reviews you owe past their date. Within each group the
      * most overdue card goes first, then Chinese before Japanese before Korean.
      */
-    return items.sort((a, b) => {
+    const sorted = items.sort((a, b) => {
       const aNew = a.reviewState.lastReviewedAt === null ? 1 : 0;
       const bNew = b.reviewState.lastReviewedAt === null ? 1 : 0;
       if (aNew !== bNew) return aNew - bNew;
@@ -114,6 +140,18 @@ export async function listReviewQueue(
       if (byDue !== 0) return byDue;
 
       return LANGUAGE_PRIORITY[a.entry.language] - LANGUAGE_PRIORITY[b.entry.language];
+    });
+
+    if (filter.newPerDay === undefined) return sorted;
+
+    // New cards come last, so capping them never drops a review that is owed.
+    const today = startOfLocalDay(new Date(at)).toISOString();
+    let allowance = Math.max(0, filter.newPerDay - introducedSince(log, today));
+    return sorted.filter((item) => {
+      if (item.reviewState.lastReviewedAt !== null) return true;
+      if (allowance === 0) return false;
+      allowance -= 1;
+      return true;
     });
   });
 }
