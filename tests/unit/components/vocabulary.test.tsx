@@ -135,4 +135,23 @@ describe("the vocabulary screen", () => {
       expect(within(panel).getByRole("button", { name: "School" }).getAttribute("aria-pressed")).toBe("true"),
     );
   });
+
+  it("archives the open word with an undo, and lists it under Archived", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: /学生/ }));
+    const panel = await screen.findByRole("complementary", { name: "Word details" });
+    await user.click(await within(panel).findByRole("button", { name: "Archive student" }));
+
+    await screen.findByText(/Archived student/);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /学生/ })).toBeNull());
+
+    await user.selectOptions(screen.getByLabelText("Show"), "archived");
+    expect(await screen.findByRole("button", { name: /学生/ })).toBeDefined();
+
+    await user.selectOptions(screen.getByLabelText("Show"), "active");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: /学生/ })).toBeDefined();
+  });
 });

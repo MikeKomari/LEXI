@@ -9,7 +9,9 @@ import { useLiveQuery } from "../useLiveQuery";
 import { ConceptGraph, type GraphNode } from "./ConceptGraph";
 import {
   addExample,
+  archiveConcept,
   getConceptDetail,
+  restoreConcept,
   removeExample,
   restoreExample,
   updateConcept,
@@ -172,13 +174,22 @@ type ConceptPanelProps = {
   onSelect: (conceptId: string) => void;
   /** Move focus to the heading whenever the word changes, as an overlay should. */
   focusOnChange?: boolean;
+  /** Called after the word is archived from the panel, so the screen can offer an undo. */
+  onArchived?: (conceptId: string, label: string) => void;
 };
 
 /**
  * Everything about one concept: its three entries, links and examples, with
  * inline editing. Shown beside the vocabulary table, or over it on narrow screens.
  */
-export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange = true }: ConceptPanelProps) {
+export function ConceptPanel({
+  conceptId,
+  db,
+  onClose,
+  onSelect,
+  focusOnChange = true,
+  onArchived,
+}: ConceptPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { data: detail, loading } = useLiveQuery((database) => getConceptDetail(database, conceptId), [conceptId]);
 
@@ -286,6 +297,30 @@ export function ConceptPanel({ conceptId, db, onClose, onSelect, focusOnChange =
           >
             <Icon name="edit" size={16} />
           </button>
+          {concept.archivedAt ? (
+            <button
+              type="button"
+              onClick={() => void restoreConcept(db, conceptId)}
+              className="icon-button h-8 w-8"
+              aria-label={`Restore ${concept.label}`}
+              title="Restore"
+            >
+              <Icon name="restore" size={16} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                await archiveConcept(db, conceptId);
+                onArchived?.(conceptId, concept.label);
+              }}
+              className="icon-button h-8 w-8"
+              aria-label={`Archive ${concept.label}`}
+              title="Archive"
+            >
+              <Icon name="archive" size={16} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
