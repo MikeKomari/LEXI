@@ -15,6 +15,7 @@ import {
   reviewOverviewStats,
   type ReviewQueueItem,
 } from "@/application/review";
+import { listConceptIds, listLists } from "@/application/lists";
 import type { ReviewRating } from "@/domain/review";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 
@@ -188,20 +189,41 @@ export function FlashcardReview() {
   const [loading, setLoading] = useState(true);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // "" studies every word; otherwise the id of one list.
+  const [listId, setListId] = useState("");
+  // Practice takes cards that are not due yet, for when the schedule is clear.
+  const [practice, setPractice] = useState(false);
+  // How many cards a practice session would hold, shown when nothing is due.
+  const [practiceCount, setPracticeCount] = useState(0);
   // The entry being rated. Guarding per card lets the next card be rated while
   // the previous write is still committing.
   const ratedEntry = useRef<string | null>(null);
   const loadTicket = useRef(0);
 
   const { data: stats } = useLiveQuery((database) => reviewOverviewStats(database), []);
+  const { data: lists = [] } = useLiveQuery((database) => listLists(database), []);
+
+  // A link such as /review?list=lst_… opens straight onto that list.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("list");
+    if (requested) setListId(requested);
+  }, []);
 
   const startSession = useCallback(async () => {
     if (!db) return;
     const ticket = ++loadTicket.current;
     setLoading(true);
     let nextQueue: ReviewQueueItem[];
+    let waiting = 0;
     try {
-      nextQueue = await listReviewQueue(db, { language: filterToLanguage(filter) });
+      const scope = {
+        language: filterToLanguage(filter),
+        ...(listId ? { conceptIds: await listConceptIds(db, listId) } : {}),
+      };
+      nextQueue = await listReviewQueue(db, { ...scope, includeNotDue: practice });
+      if (nextQueue.length === 0 && !practice) {
+        waiting = (await listReviewQueue(db, { ...scope, includeNotDue: true })).length;
+      }
     } catch (cause) {
       if (ticket !== loadTicket.current) return;
       setSaveError(`Could not load your cards. ${cause instanceof Error ? cause.message : ""}`.trim());
@@ -211,12 +233,13 @@ export function FlashcardReview() {
     }
     if (ticket !== loadTicket.current) return;
     ratedEntry.current = null;
+    setPracticeCount(waiting);
     setQueue(nextQueue);
     setCurrentIndex(0);
     setIsFlipped(false);
     setReviewedCount(0);
     setLoading(false);
-  }, [db, filter]);
+  }, [db, filter, listId, practice]);
 
   useEffect(() => {
     void startSession();
@@ -294,12 +317,40 @@ export function FlashcardReview() {
           <h1 className="page-title">Review</h1>
           <p className="card-sub">Each language keeps its own schedule. Chinese comes first when cards tie.</p>
         </div>
-        <SegmentedPills
-          options={LANGUAGE_FILTERS}
-          value={filter}
-          label="Filter flashcards by language"
-          onChange={setFilter}
-        />
+        <div className="flex flex-wrap items-center gap-[var(--space-2)]">
+          {lists.length > 0 && (
+            <>
+              <label className="sr-only" htmlFor="review-list">
+                Study
+              </label>
+              <select
+                id="review-list"
+                value={listId}
+                onChange={(event) => {
+                  setListId(event.target.value);
+                  setPractice(false);
+                }}
+                className="h-9 rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] text-[length:var(--text-label)]"
+              >
+                <option value="">All words</option>
+                {lists.map(({ list, size }) => (
+                  <option key={list.id} value={list.id}>
+                    {list.name} ({size})
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          <SegmentedPills
+            options={LANGUAGE_FILTERS}
+            value={filter}
+            label="Filter flashcards by language"
+            onChange={(value) => {
+              setFilter(value);
+              setPractice(false);
+            }}
+          />
+        </div>
       </div>
 
       {(error || saveError) && (
@@ -340,11 +391,21 @@ export function FlashcardReview() {
           <div className="flex flex-col items-center justify-center gap-[var(--space-4)] py-[var(--space-8)] text-center">
             <Icon name="check" size={24} className="text-[var(--color-ink)]" />
             <p className="card-sub max-w-[420px]">
-              {activeStats && activeStats.total > 0
-                ? "Every card in this language is scheduled for later. Come back when some are due."
-                : "Capture and enrich words to turn them into cards."}
+              {practiceCount > 0
+                ? "Every card here is scheduled for later. Come back when some are due, or practise now: ratings still count and move each card's next date."
+                : listId
+                  ? "This list has no cards in this language yet."
+                  : activeStats && activeStats.total > 0
+                    ? "Every card in this language is scheduled for later. Come back when some are due."
+                    : "Capture and enrich words to turn them into cards."}
             </p>
-            {!(activeStats && activeStats.total > 0) && (
+            {practiceCount > 0 && (
+              <button type="button" onClick={() => setPractice(true)} className="pill pill-action h-9">
+                Practise {practiceCount} {practiceCount === 1 ? "card" : "cards"} anyway
+                <Icon name="review" size={16} />
+              </button>
+            )}
+            {!listId && !(activeStats && activeStats.total > 0) && (
               <Link href="/inbox" className="pill pill-action h-9">
                 Go to the inbox
                 <Icon name="arrow-right" size={16} />

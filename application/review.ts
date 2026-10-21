@@ -33,6 +33,8 @@ export type ReviewQueueFilter = {
   language?: LanguageCode | "all";
   /** Include cards that are not due yet. Off by default: a session is what is due now. */
   includeNotDue?: boolean;
+  /** Only these words, as when studying one list. Leave it out for every word. */
+  conceptIds?: readonly EntityId[];
 };
 
 // Chinese is the main language, so when two cards are equally due it comes first.
@@ -74,10 +76,12 @@ export async function listReviewQueue(
     }
 
     const activeLanguage = filter.language ?? "all";
+    const onlyConcepts = filter.conceptIds ? new Set(filter.conceptIds) : null;
     const items: ReviewQueueItem[] = [];
 
     for (const entry of entries) {
       if (activeLanguage !== "all" && entry.language !== activeLanguage) continue;
+      if (onlyConcepts && !onlyConcepts.has(entry.conceptId)) continue;
 
       const concept = conceptById.get(entry.conceptId);
       if (!concept) continue;
