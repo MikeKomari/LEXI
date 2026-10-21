@@ -11,6 +11,7 @@ import {
   ClipboardPaste,
   ChevronRight,
   CircleHelp,
+  Download,
   FolderOpen,
   Inbox,
   LayoutDashboard,
@@ -22,6 +23,7 @@ import {
   Search,
   SquarePen,
   Sun,
+  Upload,
   User,
   X,
   createLucideIcon,
@@ -66,6 +68,8 @@ const GLYPHS = {
   close: X,
   user: User,
   help: CircleHelp,
+  download: Download,
+  upload: Upload,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof GLYPHS;
