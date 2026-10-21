@@ -74,6 +74,10 @@ function openDatabase(name: string, factory: IDBFactory, onBlocked?: () => void)
   });
 }
 
+async function clearStore(store: IDBObjectStore): Promise<void> {
+  await request(store.clear());
+}
+
 async function readOne<T>(store: IDBObjectStore, key: IDBValidKey): Promise<T | undefined> {
   return request<T | undefined>(store.get(key) as IDBRequest<T | undefined>);
 }
@@ -132,14 +136,26 @@ function entityRepository<T extends Archivable>(store: IDBObjectStore): EntityRe
     async where(index, key) {
       return request<T[]>(store.index(index).getAll(key) as IDBRequest<T[]>);
     },
+
+    clear() {
+      return clearStore(store);
+    },
   };
 }
 
 function reviewLogRepository(store: IDBObjectStore): ReviewLogRepository {
   return {
+    async all() {
+      return request<ReviewLogEntry[]>(store.getAll() as IDBRequest<ReviewLogEntry[]>);
+    },
+
     async add(entry) {
       await request(store.put(entry));
       return entry;
+    },
+
+    async putMany(entries) {
+      return putAll(store, entries);
     },
 
     async since(from) {
@@ -147,6 +163,10 @@ function reviewLogRepository(store: IDBObjectStore): ReviewLogRepository {
       return request<ReviewLogEntry[]>(
         store.index("byReviewedAt").getAll(range) as IDBRequest<ReviewLogEntry[]>,
       );
+    },
+
+    clear() {
+      return clearStore(store);
     },
   };
 }
@@ -178,6 +198,10 @@ function reviewStateRepository(store: IDBObjectStore): ReviewStateRepository {
     async remove(languageEntryId) {
       await request(store.delete(languageEntryId));
     },
+
+    clear() {
+      return clearStore(store);
+    },
   };
 }
 
@@ -185,6 +209,10 @@ function listMembershipRepository(store: IDBObjectStore): ListMembershipReposito
   const byList = store.index("byList");
 
   return {
+    async all() {
+      return request<ListMembership[]>(store.getAll() as IDBRequest<ListMembership[]>);
+    },
+
     async forList(listId) {
       return request<ListMembership[]>(byList.getAll(listId) as IDBRequest<ListMembership[]>);
     },
@@ -200,6 +228,10 @@ function listMembershipRepository(store: IDBObjectStore): ListMembershipReposito
 
     async remove(listId, targetId) {
       await request(store.delete([listId, targetId]));
+    },
+
+    clear() {
+      return clearStore(store);
     },
   };
 }
@@ -221,6 +253,10 @@ function legacyFieldSetRepository(store: IDBObjectStore): LegacyFieldSetReposito
 
     async putMany(fieldSets) {
       return putAll(store, fieldSets);
+    },
+
+    clear() {
+      return clearStore(store);
     },
   };
 }

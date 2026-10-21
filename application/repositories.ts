@@ -26,6 +26,8 @@ export interface EntityRepository<T> {
   count(options?: ArchiveOptions): Promise<number>;
   /** Every record whose index value equals `key`, archived ones included. */
   where(index: string, key: IDBValidKey): Promise<T[]>;
+  /** Deletes every record. Only a full restore should call this. */
+  clear(): Promise<void>;
 }
 
 export interface ReviewStateRepository {
@@ -35,13 +37,16 @@ export interface ReviewStateRepository {
   put(state: ReviewState): Promise<ReviewState>;
   putMany(states: readonly ReviewState[]): Promise<ReviewState[]>;
   remove(languageEntryId: EntityId): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export interface ListMembershipRepository {
+  all(): Promise<ListMembership[]>;
   forList(listId: EntityId): Promise<ListMembership[]>;
   put(membership: ListMembership): Promise<ListMembership>;
   putMany(memberships: readonly ListMembership[]): Promise<ListMembership[]>;
   remove(listId: EntityId, targetId: EntityId): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export interface LegacyFieldSetRepository {
@@ -49,12 +54,16 @@ export interface LegacyFieldSetRepository {
   find(recordId: EntityId): Promise<LegacyFieldSet | undefined>;
   put(fieldSet: LegacyFieldSet): Promise<LegacyFieldSet>;
   putMany(fieldSets: readonly LegacyFieldSet[]): Promise<LegacyFieldSet[]>;
+  clear(): Promise<void>;
 }
 
 export interface ReviewLogRepository {
+  all(): Promise<ReviewLogEntry[]>;
   add(entry: ReviewLogEntry): Promise<ReviewLogEntry>;
+  putMany(entries: readonly ReviewLogEntry[]): Promise<ReviewLogEntry[]>;
   /** Entries reviewed at or after `from`, oldest first. */
   since(from: IsoTimestamp): Promise<ReviewLogEntry[]>;
+  clear(): Promise<void>;
 }
 
 export type LexiStores = {
