@@ -28,20 +28,10 @@ import {
   User,
   Volume2,
   X,
-  createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
 
-/*
- * The LEXI mark: three strokes after 三, "three", for the three languages
- * that share one lexicon. Each stroke rises slightly, as brush strokes do,
- * and the middle one is the shortest.
- */
-const LexiMark = createLucideIcon("lexi-mark", [
-  ["path", { d: "M6 7.5 16.5 5", key: "top" }],
-  ["path", { d: "M8.5 13 14.5 11.75", key: "middle" }],
-  ["path", { d: "M2.5 20 21.5 16.5", key: "bottom" }],
-]);
+// The LEXI logo is not an icon glyph; it lives in components/brand/LexiMark.tsx.
 
 const GLYPHS = {
   dashboard: LayoutDashboard,
@@ -67,7 +57,6 @@ const GLYPHS = {
   "chevron-up": ChevronUp,
   "arrow-right": ArrowRight,
   "arrow-up-right": ArrowUpRight,
-  logo: LexiMark,
   close: X,
   user: User,
   help: CircleHelp,

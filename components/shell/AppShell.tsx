@@ -4,6 +4,7 @@ import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
+import { LexiMark } from "../brand/LexiMark";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { IconRail } from "./IconRail";
@@ -57,9 +58,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/"
               aria-label="LEXI dashboard"
-              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]"
+              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)]"
             >
-              <Icon name="logo" size={24} weight="semibold" />
+              <LexiMark size={36} />
             </Link>
 
             <div className="ml-auto flex items-center gap-[var(--space-2)] order-3 w-full overflow-x-auto md:order-none md:ml-0 md:w-auto md:flex-1 md:justify-center">

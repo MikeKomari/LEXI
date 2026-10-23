@@ -10,9 +10,16 @@
   --color-surface-pill-muted: #ebe5ec;
 
   --color-ink: #1e1424;
-  /* The one strong fill: the active tab, primary buttons and the logo. */
+  /* The one strong fill: the active tab and primary buttons. */
   --color-action: #46285a;
   --color-on-action: #ffffff;
+  /*
+   * The logo keeps Nanashi Indigo and Star Gold in both themes (gold on indigo is
+   * the 8.4:1 "shine"); dark mode adds a violet keyline instead of lightening it.
+   */
+  --color-logo-mark: #4b0082;
+  --color-logo-star: #ffc857;
+  --color-logo-keyline: transparent;
   /* Text on a pastel accent fill, such as the Review tab's due count. */
   --color-on-accent: #1e1424;
   /* Plum-tinted grey: 6.2:1 on the inset surface, 4.8:1 at the pink end of the card gradient. */
@@ -113,6 +120,7 @@
   --color-ink: #ffffff;
   --color-action: #e6d6f5;
   --color-on-action: #2a1636;
+  --color-logo-keyline: #a283e6;
   --color-on-accent: #2a1636;
   --color-ink-muted: #a197ab;
   --color-track: #41374d;

@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { LexiMark } from "../brand/LexiMark";
 import { Icon } from "../ui/Icon";
 import { NAME_MAX_LENGTH, ROLE_MAX_LENGTH, saveProfile, type Profile } from "@/lib/profile";
 
@@ -74,9 +75,8 @@ export function ProfileDialog({ mode = "welcome", initial, onDone }: ProfileDial
         className="flex flex-col gap-[var(--space-5)] rounded-[var(--radius-card)] bg-[var(--color-surface)] p-[var(--space-6)] shadow-[var(--shadow-float)]"
       >
         <div className="flex flex-col gap-[var(--space-3)]">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]">
-            <Icon name="logo" size={24} weight="semibold" />
-          </span>
+          <LexiMark size={48} />
+
           <h2 id={titleId} className="card-title !text-[26px]">
             {welcome ? "Welcome to LEXI" : "Your profile"}
           </h2>
