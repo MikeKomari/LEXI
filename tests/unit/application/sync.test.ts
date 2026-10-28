@@ -189,6 +189,39 @@ describe("synchronize", () => {
     expect(await labels(laptop)).toEqual(["rice", "tea", "water"]);
   });
 
+  it("never lets a download wipe an edit another tab makes mid-sync", async () => {
+    const server = memoryServer();
+    const laptop = await device();
+    const phone = await device();
+    await seedTea(laptop);
+    await synchronize(laptop, server.remote, null, { clock });
+    const phoneMark = (await synchronize(phone, server.remote, null, { clock })).mark;
+    await laptop.run(async (stores) => {
+      await stores.concepts.put(concept("cpt_water", "water"));
+    });
+    await synchronize(laptop, server.remote, (await synchronize(laptop, server.remote, null, { clock })).mark, { clock });
+
+    // Another tab on the phone saves a word just after this sync has read the phone's data.
+    let edited = false;
+    const racy: LexiDatabase = {
+      ...phone,
+      async read(work) {
+        const result = await phone.read(work);
+        if (!edited) {
+          edited = true;
+          await phone.run(async (stores) => {
+            await stores.concepts.put(concept("cpt_rice", "rice"));
+          });
+        }
+        return result;
+      },
+    };
+
+    const result = await synchronize(racy, server.remote, phoneMark, { clock });
+    expect(result.outcome).toBe("merged");
+    expect(await labels(phone)).toEqual(["rice", "tea", "water"]);
+  });
+
   it("refuses an invalid copy from the server and leaves local data alone", async () => {
     const laptop = await device();
     await seedTea(laptop);

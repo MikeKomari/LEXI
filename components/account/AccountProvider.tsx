@@ -106,9 +106,17 @@ export function AccountProvider({ children, remote: givenRemote }: AccountProvid
         again.current = false;
         setSync((current) => ({ ...current, phase: "syncing", message: null }));
         try {
-          const stored = loadSyncMark(accountId);
-          const mark = stored ? { revision: stored.revision, fingerprint: stored.fingerprint } : null;
-          const result = await synchronize(db, remote, mark);
+          const run = () => {
+            // Read inside the lock: another tab may have just synced and moved the mark.
+            const stored = loadSyncMark(accountId);
+            const mark = stored ? { revision: stored.revision, fingerprint: stored.fingerprint } : null;
+            return synchronize(db, remote, mark);
+          };
+          // One tab syncs at a time; the others wait their turn and then find little to do.
+          const result =
+            typeof navigator !== "undefined" && navigator.locks
+              ? await navigator.locks.request("lexi-sync", run)
+              : await run();
           const syncedAt = new Date().toISOString();
           saveSyncMark({ accountId, ...result.mark, syncedAt });
           setSync({ phase: "idle", lastSyncedAt: syncedAt, lastOutcome: result.outcome, message: null });

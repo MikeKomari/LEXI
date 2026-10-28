@@ -1,5 +1,5 @@
 import type { LexiDatabase } from "./repositories";
-import { exportBackup, restoreBackup } from "./backup";
+import { exportBackup, replaceBackupIf, restoreBackup } from "./backup";
 import type { Clock } from "./capture";
 import { parseBackup, type Backup } from "@/domain/backup";
 
@@ -141,9 +141,14 @@ export async function synchronize(
     }
 
     if (!localChanged) {
-      await restoreBackup(db, parsed.value, "replace");
-      const after = await exportBackup(db, options);
-      return { outcome: "downloaded", mark: { revision: server.revision, fingerprint: fingerprintBackup(after) } };
+      // Re-checked inside the replacing transaction: an edit from another tab since the
+      // export above makes this refuse, and the next attempt merges instead.
+      const expected = localPrint;
+      const after = await replaceBackupIf(db, parsed.value, (current) => fingerprintBackup(current) === expected);
+      if (after) {
+        return { outcome: "downloaded", mark: { revision: server.revision, fingerprint: fingerprintBackup(after) } };
+      }
+      continue;
     }
 
     await restoreBackup(db, parsed.value, "merge");
