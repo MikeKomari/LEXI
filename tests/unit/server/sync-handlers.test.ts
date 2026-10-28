@@ -1,7 +1,13 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleRegister, type AuthDeps } from "@/server/auth-handlers";
-import { BASE_REVISION_HEADER, MAX_UPLOAD_BYTES, handlePull, handlePush } from "@/server/sync-handlers";
+import {
+  BASE_REVISION_HEADER,
+  MAX_STORED_GZIP_BYTES,
+  MAX_UPLOAD_BYTES,
+  handlePull,
+  handlePush,
+} from "@/server/sync-handlers";
 import { emptyBackup, type Backup } from "@/domain/backup";
 import { CONCEPT } from "../../fixtures/vocabulary";
 import { memoryStore } from "../../support/memory-store";
@@ -108,10 +114,42 @@ describe("sync routes", () => {
     const big = push("x".repeat(MAX_UPLOAD_BYTES + 1), "0");
     expect((await handlePush(big, deps)).status).toBe(413);
 
-    const bomb = gzipSync(Buffer.alloc(60 * 1024 * 1024, 32));
+    const bomb = gzipSync(Buffer.alloc(20 * 1024 * 1024, 32));
     expect(bomb.length).toBeLessThan(MAX_UPLOAD_BYTES);
     const response = await handlePush(push(bomb, "0", { "content-type": "application/gzip" }), deps);
     expect(response.status).toBe(413);
+  });
+
+  it("refuses a chunked upload once it passes the limit, without a Content-Length to go on", async () => {
+    const chunk = new Uint8Array(1024 * 1024).fill(120);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        if (sent > 6) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/sync`, {
+      method: "PUT",
+      headers: { cookie, origin: ORIGIN, host: "lexi.example", [BASE_REVISION_HEADER]: "0" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect((await handlePush(request, deps)).status).toBe(413);
+    expect(sent).toBeLessThan(7);
+  });
+
+  it("refuses a valid copy too large to download again", async () => {
+    // Random-ish text barely compresses, so a few MB of notes exceed the stored cap.
+    const noise = Array.from({ length: 900_000 }, (_, index) => ((index * 2654435761) >>> 0).toString(36)).join("");
+    const heavy: Backup = { ...BACKUP, concepts: [{ ...CONCEPT, notes: noise }] };
+    const upload = gzipSync(JSON.stringify(heavy));
+    expect(upload.length).toBeGreaterThan(MAX_STORED_GZIP_BYTES);
+    expect(upload.length).toBeLessThan(MAX_UPLOAD_BYTES);
+    const response = await handlePush(push(upload, "0", { "content-type": "application/gzip" }), deps);
+    expect(response.status).toBe(413);
+    expect(snapshots.size).toBe(0);
   });
 
   it("refuses an upload from another site", async () => {

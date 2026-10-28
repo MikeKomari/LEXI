@@ -53,14 +53,36 @@ export function crossOriginResponse(): Response {
   return errorResponse(403, "forbidden", "This request came from another site.");
 }
 
+/**
+ * Reads the body, giving up (null) as soon as it passes `maxBytes`. It counts
+ * bytes as they stream in, so a chunked request with no Content-Length cannot
+ * make a self-hosted server buffer without limit.
+ */
+export async function readLimited(request: Request, maxBytes: number): Promise<Buffer | null> {
+  if (Number(request.headers.get("content-length") ?? "0") > maxBytes) return null;
+  if (!request.body) return Buffer.alloc(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Reads a small JSON body, or returns undefined when it is missing, too big or not JSON. */
 export async function readJsonBody(request: Request, maxBytes = 4096): Promise<unknown> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > maxBytes) return undefined;
-  const text = await request.text();
-  if (text.length > maxBytes) return undefined;
+  const bytes = await readLimited(request, maxBytes);
+  if (bytes === null) return undefined;
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(bytes.toString("utf8")) as unknown;
   } catch {
     return undefined;
   }
