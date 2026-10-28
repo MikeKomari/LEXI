@@ -7,6 +7,17 @@ import { createHash, randomBytes } from "node:crypto";
  */
 
 export const SESSION_COOKIE = "lexi_session";
+/*
+ * Over HTTPS the cookie carries the __Host- prefix, which browsers only accept
+ * from this exact host with Secure and Path=/, so a sibling subdomain cannot
+ * plant a session of its own choosing. Plain-HTTP development keeps the bare name.
+ */
+export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
+
+export function sessionCookieName(secure: boolean): string {
+  return secure ? SECURE_SESSION_COOKIE : SESSION_COOKIE;
+}
+
 export const SESSION_DAYS = 30;
 const SESSION_SECONDS = SESSION_DAYS * 24 * 60 * 60;
 
@@ -40,9 +51,14 @@ export function isSecureRequest(request: Request): boolean {
   return new URL(request.url).protocol === "https:";
 }
 
+/** The session token, read only under the name this request's scheme allows. */
+export function readSessionToken(request: Request): string | undefined {
+  return readCookie(request, sessionCookieName(isSecureRequest(request)));
+}
+
 function cookie(value: string, maxAge: number, secure: boolean): string {
   return [
-    `${SESSION_COOKIE}=${value}`,
+    `${sessionCookieName(secure)}=${value}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",

@@ -48,7 +48,7 @@ describe("register", () => {
     expect(accounts.get("mike")?.passwordHash).not.toContain("long enough");
 
     const setCookie = response.headers.get("set-cookie") ?? "";
-    expect(setCookie).toMatch(/^lexi_session=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/);
+    expect(setCookie).toMatch(/^__Host-lexi_session=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/);
     expect(response.headers.get("cache-control")).toBe("no-store");
 
     const session = await handleSession(get("/api/auth/session", cookieFrom(response)), deps);
@@ -102,6 +102,7 @@ describe("register", () => {
       body: JSON.stringify({ username: "mike", password: "long enough" }),
     });
     const response = await handleRegister(request, deps);
+    expect(response.headers.get("set-cookie")).toMatch(/^lexi_session=/);
     expect(response.headers.get("set-cookie")).not.toContain("Secure");
   });
 });
@@ -118,7 +119,7 @@ describe("log in and out", () => {
     const response = await handleLogin(post("/api/auth/login", { username: "Mike", password: "long enough" }), deps);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ account: { username: "mike" } });
-    expect(cookieFrom(response)).toMatch(/^lexi_session=/);
+    expect(cookieFrom(response)).toMatch(/^__Host-lexi_session=/);
   });
 
   it("gives one answer for a wrong password, an unknown user and a malformed body", async () => {
@@ -145,7 +146,7 @@ describe("log in and out", () => {
     const cookie = cookieFrom(login);
 
     const logout = await handleLogout(post("/api/auth/logout", {}, { cookie }), deps);
-    expect(logout.headers.get("set-cookie")).toMatch(/^lexi_session=; .*Max-Age=0/);
+    expect(logout.headers.get("set-cookie")).toMatch(/^__Host-lexi_session=; .*Max-Age=0/);
     expect(await currentAccount(get("/", cookie), deps)).toBeUndefined();
     // The session from registering is still there; only the logged-out one went.
     expect(sessions.size).toBe(1);
@@ -163,9 +164,17 @@ describe("log in and out", () => {
     expect(await currentAccount(get("/", cookie), deps)).toBeUndefined();
   });
 
+  it("ignores a bare-named session cookie over HTTPS, which a sibling subdomain could have set", async () => {
+    const { deps } = await registered();
+    const login = await handleLogin(post("/api/auth/login", { username: "mike", password: "long enough" }), deps);
+    const token = cookieFrom(login).split("=")[1];
+    expect(await currentAccount(get("/", `lexi_session=${token}`), deps)).toBeUndefined();
+    expect(await currentAccount(get("/", `__Host-lexi_session=${token}`), deps)).toMatchObject({ username: "mike" });
+  });
+
   it("reports no account for a missing or forged cookie", async () => {
     const { deps } = await registered();
-    for (const cookie of [undefined, "lexi_session=forged", "other=1"]) {
+    for (const cookie of [undefined, "__Host-lexi_session=forged", "other=1"]) {
       const response = await handleSession(get("/api/auth/session", cookie), deps);
       expect(await response.json()).toEqual({ account: null, signupCodeRequired: false });
     }

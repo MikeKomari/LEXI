@@ -264,7 +264,7 @@ No external system receives data automatically in the MVP.
 
 ### 6.1 Authentication
 
-Accounts are optional (D-031). Without one, the browser profile and the user's device are the security boundary, as before. With one, identity is a username and a password hashed with scrypt (`server/password.ts`); the session is a random 32-byte token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS) and only its SHA-256 is stored in `lexi.sessions`, so a leaked table cannot be replayed. Log out deletes the session row. Login gives one answer for a wrong password, an unknown username and a malformed body, and an unknown username spends the same hashing time. State-changing routes refuse requests whose `Origin` names another site. Sign-up can be gated with `LEXI_SIGNUP_CODE`. There is no rate limiting or password reset yet.
+Accounts are optional (D-031). Without one, the browser profile and the user's device are the security boundary, as before. With one, identity is a username and a password hashed with scrypt (`server/password.ts`); the session is a random 32-byte token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and named `__Host-lexi_session` over HTTPS) and only its SHA-256 is stored in `lexi.sessions`, so a leaked table cannot be replayed. Log out deletes the session row. Login gives one answer for a wrong password, an unknown username and a malformed body, and an unknown username spends the same hashing time. State-changing routes refuse requests whose `Origin` names another site. Sign-up can be gated with `LEXI_SIGNUP_CODE`. There is no rate limiting or password reset yet.
 
 ### 6.2 Authorization
 
