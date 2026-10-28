@@ -1,7 +1,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { parseBackup } from "@/domain/backup";
 import { currentAccount, type AuthDeps } from "./auth-handlers";
-import { crossOriginResponse, errorResponse, isSameOrigin, json } from "./http";
+import { crossOriginResponse, errorResponse, isSameOrigin, json, readLimited } from "./http";
 
 /*
  * GET and PUT /api/sync. The server keeps one copy of each account's
@@ -14,8 +14,19 @@ import { crossOriginResponse, errorResponse, isSameOrigin, json } from "./http";
 export const BASE_REVISION_HEADER = "x-lexi-base-revision";
 /** Below Vercel's 4.5 MB request limit. Uploads are gzipped, so this holds a large vocabulary. */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
-/** What an upload may expand to, which also defuses a gzip bomb. */
-export const MAX_SNAPSHOT_BYTES = 48 * 1024 * 1024;
+/**
+ * What an upload may expand to, which also defuses a gzip bomb. A vocabulary
+ * of a few thousand words with examples and review history is well under it,
+ * and the copies a request holds in memory while validating stay modest.
+ */
+export const MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
+/**
+ * The largest stored copy, gzipped. Downloads go out gzipped against the same
+ * 4.5 MB response cap, and Postgres prints jsonb with extra spaces, so this
+ * leaves room: a copy that could be stored but not read back would lock every
+ * device out of syncing.
+ */
+export const MAX_STORED_GZIP_BYTES = 3.5 * 1024 * 1024;
 
 function notSignedIn(): Response {
   return errorResponse(401, "unauthenticated", "Log in to sync.");
@@ -53,9 +64,8 @@ async function readUpload(request: Request): Promise<{ ok: true; text: string } 
     ok: false as const,
     response: errorResponse(413, "too-large", "This vocabulary is too large to sync in one piece."),
   });
-  if (Number(request.headers.get("content-length") ?? "0") > MAX_UPLOAD_BYTES) return tooLarge();
-  const bytes = Buffer.from(await request.arrayBuffer());
-  if (bytes.length > MAX_UPLOAD_BYTES) return tooLarge();
+  const bytes = await readLimited(request, MAX_UPLOAD_BYTES);
+  if (bytes === null) return tooLarge();
 
   if (!(request.headers.get("content-type") ?? "").startsWith("application/gzip")) {
     return { ok: true, text: bytes.toString("utf8") };
@@ -95,7 +105,11 @@ export async function handlePush(request: Request, deps: AuthDeps): Promise<Resp
     });
   }
 
-  const written = await deps.store.writeSnapshot(account.id, Number(base), JSON.stringify(backup.value));
+  const data = JSON.stringify(backup.value);
+  if (gzipSync(data).length > MAX_STORED_GZIP_BYTES) {
+    return errorResponse(413, "too-large", "This vocabulary is too large to sync in one piece.");
+  }
+  const written = await deps.store.writeSnapshot(account.id, Number(base), data);
   if (!written.ok) {
     return errorResponse(409, "conflict", "Another device synced first.", { revision: written.revision });
   }

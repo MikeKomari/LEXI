@@ -145,7 +145,7 @@ Deploys to Vercel. Without environment variables LEXI runs entirely in the brows
 |---|---|
 | `DATABASE_URL` | The pooled `lexi_app` URL with `sslmode=verify-full` and no `sslrootcert` path |
 | `PGSSLROOTCERT` | The full PEM text of the database CA (a file path works locally) |
-| `LEXI_SIGNUP_CODE` | Optional. When set, creating an account needs this code |
+| `LEXI_SIGNUP_CODE` | When set, creating an account needs this code. Set it on any public URL: without it anyone can register and store up to 16 MB per account in your database |
 
 Create or update the tables before deploying code that needs them. Migrations run as `lexi_owner` over the SSH tunnel, never through the pooler:
 
