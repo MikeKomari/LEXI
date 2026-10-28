@@ -3,12 +3,11 @@ import { parseCredentials } from "@/domain/account";
 import { crossOriginResponse, errorResponse, isSameOrigin, json, readJsonBody } from "./http";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password";
 import {
-  SESSION_COOKIE,
   clearedSessionCookie,
   createSessionToken,
   hashSessionToken,
   isSecureRequest,
-  readCookie,
+  readSessionToken,
   sessionCookie,
   sessionExpiry,
 } from "./session";
@@ -48,7 +47,7 @@ async function startSession(request: Request, deps: AuthDeps, account: Account, 
 
 /** The account behind the request's session cookie, if any. */
 export async function currentAccount(request: Request, deps: AuthDeps): Promise<Account | undefined> {
-  const token = readCookie(request, SESSION_COOKIE);
+  const token = readSessionToken(request);
   if (!token) return undefined;
   return deps.store.findSession(hashSessionToken(token), clock(deps));
 }
@@ -91,7 +90,7 @@ export async function handleLogin(request: Request, deps: AuthDeps): Promise<Res
 
 export async function handleLogout(request: Request, deps: AuthDeps): Promise<Response> {
   if (!isSameOrigin(request)) return crossOriginResponse();
-  const token = readCookie(request, SESSION_COOKIE);
+  const token = readSessionToken(request);
   if (token) await deps.store.deleteSession(hashSessionToken(token));
   return json({ account: null }, 200, { "set-cookie": clearedSessionCookie(isSecureRequest(request)) });
 }

@@ -39,14 +39,15 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(actual, expected);
 }
 
-let decoy: Promise<string> | null = null;
+// Hashed when the module loads, so even the first unknown-username login on a
+// fresh server costs one scrypt run, not two.
+const decoy = hashPassword("lexi-decoy-password");
 
 /**
  * Spends as long as a real check does, so an unknown username answers no
  * faster than a wrong password and response times do not list accounts.
  */
 export async function verifyAgainstDecoy(password: string): Promise<false> {
-  decoy ??= hashPassword("lexi-decoy-password");
   await verifyPassword(password, await decoy);
   return false;
 }
