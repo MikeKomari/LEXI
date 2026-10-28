@@ -87,7 +87,7 @@ export function fingerprintBackup(backup: Backup): string {
   return `${cyrb53(text, 1)}${cyrb53(text, 2)}`;
 }
 
-function isEmpty(backup: Backup): boolean {
+export function isBackupEmpty(backup: Backup): boolean {
   return (
     backup.concepts.length === 0 &&
     backup.languageEntries.length === 0 &&
@@ -126,7 +126,7 @@ export async function synchronize(
 
     if (server.revision === 0) {
       // The account has nothing yet; this device's words become its first copy.
-      if (isEmpty(local)) return { outcome: "unchanged", mark: { revision: 0, fingerprint: localPrint } };
+      if (isBackupEmpty(local)) return { outcome: "unchanged", mark: { revision: 0, fingerprint: localPrint } };
       const done = await upload(local, localPrint, "uploaded");
       if (done) return done;
       continue;
@@ -162,4 +162,18 @@ export async function synchronize(
     if (done) return done;
   }
   throw new SyncError("Another device kept syncing at the same moment. Try again in a moment.");
+}
+
+/**
+ * True when this browser holds words last synced with a different account.
+ * Syncing then would pour one person's vocabulary into another's account, so
+ * the caller must ask first. An empty browser has nothing to mix.
+ */
+export async function holdsAnotherAccountsWords(
+  db: LexiDatabase,
+  linkedAccountId: string | null,
+  accountId: string,
+): Promise<boolean> {
+  if (linkedAccountId === null || linkedAccountId === accountId) return false;
+  return !isBackupEmpty(await exportBackup(db));
 }

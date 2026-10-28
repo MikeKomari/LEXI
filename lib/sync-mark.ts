@@ -8,6 +8,12 @@
 import type { SyncMark } from "@/application/sync";
 
 export const SYNC_MARK_KEY = "lexi-sync";
+/**
+ * The account this browser's words were last synced with. Unlike the mark it
+ * survives log out, so a different account signing in later is noticed and
+ * asked before the two vocabularies are mixed.
+ */
+export const LINKED_ACCOUNT_KEY = "lexi-sync-account";
 
 export type StoredSyncMark = SyncMark & {
   accountId: string;
@@ -60,5 +66,24 @@ export function clearSyncMark(): void {
     window.localStorage.removeItem(SYNC_MARK_KEY);
   } catch {
     // Nothing stored to clear.
+  }
+}
+
+let linkedMemory: string | null = null;
+
+export function loadLinkedAccount(): string | null {
+  try {
+    return window.localStorage.getItem(LINKED_ACCOUNT_KEY);
+  } catch {
+    return linkedMemory;
+  }
+}
+
+export function saveLinkedAccount(accountId: string): void {
+  linkedMemory = accountId;
+  try {
+    window.localStorage.setItem(LINKED_ACCOUNT_KEY, accountId);
+  } catch {
+    // Blocked storage: the in-memory copy lasts for this visit.
   }
 }

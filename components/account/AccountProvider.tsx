@@ -1,7 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { synchronize, type SyncOutcome, type SyncRemote } from "@/application/sync";
+import { restoreBackup } from "@/application/backup";
+import { holdsAnotherAccountsWords, synchronize, type SyncOutcome, type SyncRemote } from "@/application/sync";
+import { APPLICATION_VERSION } from "@/application/version";
+import { emptyBackup } from "@/domain/backup";
 import {
   AccountServerError,
   SessionExpiredError,
@@ -13,7 +16,7 @@ import {
   type AccountInfo,
   type AuthResult,
 } from "@/lib/account-client";
-import { clearSyncMark, loadSyncMark, saveSyncMark } from "@/lib/sync-mark";
+import { clearSyncMark, loadLinkedAccount, loadSyncMark, saveLinkedAccount, saveSyncMark } from "@/lib/sync-mark";
 import { useDataVersion, useLexiDatabase } from "../DatabaseProvider";
 
 /*
@@ -29,7 +32,8 @@ export type AccountState =
   | { status: "signed-in"; account: AccountInfo; signupCodeRequired: boolean };
 
 export type SyncStatus = {
-  phase: "idle" | "syncing" | "error";
+  /** "needs-choice": this browser holds another account's words, and syncing waits for the person to decide. */
+  phase: "idle" | "syncing" | "error" | "needs-choice";
   lastSyncedAt: string | null;
   lastOutcome: SyncOutcome | null;
   message: string | null;
@@ -43,6 +47,8 @@ export type AccountContextValue = {
   logOut(): Promise<void>;
   refresh(): Promise<void>;
   syncNow(): Promise<void>;
+  /** Answers "needs-choice": bring this browser's words into the account, or swap them for the account's. */
+  resolveAccountSwitch(choice: "merge" | "replace"): Promise<void>;
 };
 
 const IDLE: SyncStatus = { phase: "idle", lastSyncedAt: null, lastOutcome: null, message: null };
@@ -106,7 +112,8 @@ export function AccountProvider({ children, remote: givenRemote }: AccountProvid
         again.current = false;
         setSync((current) => ({ ...current, phase: "syncing", message: null }));
         try {
-          const run = () => {
+          const run = async () => {
+            if (await holdsAnotherAccountsWords(db, loadLinkedAccount(), accountId)) return "needs-choice" as const;
             // Read inside the lock: another tab may have just synced and moved the mark.
             const stored = loadSyncMark(accountId);
             const mark = stored ? { revision: stored.revision, fingerprint: stored.fingerprint } : null;
@@ -117,8 +124,18 @@ export function AccountProvider({ children, remote: givenRemote }: AccountProvid
             typeof navigator !== "undefined" && navigator.locks
               ? await navigator.locks.request("lexi-sync", run)
               : await run();
+          if (result === "needs-choice") {
+            again.current = false;
+            setSync((current) => ({
+              ...current,
+              phase: "needs-choice",
+              message: "This browser holds words from a different account.",
+            }));
+            break;
+          }
           const syncedAt = new Date().toISOString();
           saveSyncMark({ accountId, ...result.mark, syncedAt });
+          saveLinkedAccount(accountId);
           setSync({ phase: "idle", lastSyncedAt: syncedAt, lastOutcome: result.outcome, message: null });
         } catch (error) {
           again.current = false;
@@ -185,6 +202,16 @@ export function AccountProvider({ children, remote: givenRemote }: AccountProvid
       sync,
       refresh,
       syncNow,
+      resolveAccountSwitch: async (choice) => {
+        if (!db || !accountId) return;
+        if (choice === "replace") {
+          // Recoverable only through a downloaded backup, which the dialog offers first.
+          await restoreBackup(db, emptyBackup(new Date().toISOString(), APPLICATION_VERSION), "replace");
+          clearSyncMark();
+        }
+        saveLinkedAccount(accountId);
+        await syncNow();
+      },
       logIn: async (username, password) => signedIn(await requestLogIn(username, password)),
       register: async (username, password, code) => signedIn(await requestRegister(username, password, code)),
       logOut: async () => {
@@ -195,7 +222,7 @@ export function AccountProvider({ children, remote: givenRemote }: AccountProvid
         setState((current) => ({ status: "signed-out", signupCodeRequired: codeRequired(current) }));
       },
     }),
-    [state, sync, refresh, syncNow, signedIn],
+    [state, sync, refresh, syncNow, signedIn, db, accountId],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

@@ -10,6 +10,9 @@ function describe(state: AccountState, sync: SyncStatus): { icon: IconName; labe
   switch (state.status) {
     case "signed-in":
       if (sync.phase === "error") return { icon: "cloud-alert", label: `Account: ${state.account.username}. Sync failed` };
+      if (sync.phase === "needs-choice") {
+        return { icon: "cloud-alert", label: `Account: ${state.account.username}. Sync paused` };
+      }
       if (sync.phase === "syncing") return { icon: "cloud", label: `Account: ${state.account.username}. Syncing` };
       return { icon: "cloud-check", label: `Account: ${state.account.username}` };
     case "unavailable":
