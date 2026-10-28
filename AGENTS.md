@@ -25,7 +25,7 @@ LEXI is a local-first multilingual vocabulary workspace. It is designed for pers
 - Keep the UI library flexible. Choose one later only after checking project conventions and accessibility needs; do not introduce a UI framework by assumption.
 - Store live application data in browser IndexedDB.
 - Support JSON backup and restore as a first-class portability feature.
-- Do not add a backend, hosted database, authentication service, or AI API to the MVP.
+- Do not add an AI API or a third-party authentication service. Optional username/password accounts on the owner's self-hosted Postgres are approved (TSD D-031); signed out, the app must keep working from IndexedDB alone.
 - Use a Chinese-first capture inbox. Enrichment is a batch workflow: export a prompt, run it in an external AI tool if desired, then paste and validate the returned JSON.
 - Support multiple examples for each language entry across Chinese, Japanese, and Korean.
 - Track mastery and spaced repetition independently for every language entry. A strong Chinese result must not mark the Japanese or Korean entry mastered.
