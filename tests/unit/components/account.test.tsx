@@ -7,7 +7,10 @@ import { AccountProvider } from "@/components/account/AccountProvider";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import { describeSyncTime } from "@/components/account/SyncSection";
 import type { SyncRemote } from "@/application/sync";
-import { SYNC_MARK_KEY } from "@/lib/sync-mark";
+import { LINKED_ACCOUNT_KEY, SYNC_MARK_KEY } from "@/lib/sync-mark";
+import { exportBackup } from "@/application/backup";
+import { openLexiDatabase } from "@/infrastructure/indexeddb/database";
+import { CONCEPT } from "../../fixtures/vocabulary";
 
 type Route = (init: RequestInit | undefined) => { status: number; body: unknown };
 
@@ -136,9 +139,9 @@ describe("account dialog", () => {
 });
 
 describe("syncing", () => {
-  function renderSyncing(remote: SyncRemote) {
+  function renderSyncing(remote: SyncRemote, databaseName = `lexi-account-${crypto.randomUUID()}`) {
     return render(
-      <DatabaseProvider databaseName={`lexi-account-${crypto.randomUUID()}`}>
+      <DatabaseProvider databaseName={databaseName}>
         <AccountProvider remote={remote}>
           <AccountButton />
         </AccountProvider>
@@ -185,6 +188,67 @@ describe("syncing", () => {
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Synced just now.")).toBeTruthy();
+  });
+
+  async function browserWithWords(): Promise<string> {
+    const name = `lexi-account-${crypto.randomUUID()}`;
+    const db = await openLexiDatabase({ name });
+    await db.run(async (stores) => {
+      await stores.concepts.put(CONCEPT);
+    });
+    db.close();
+    window.localStorage.setItem(LINKED_ACCOUNT_KEY, "someone-else");
+    return name;
+  }
+
+  async function wordsIn(name: string): Promise<number> {
+    const db = await openLexiDatabase({ name });
+    const backup = await exportBackup(db);
+    db.close();
+    return backup.concepts.length;
+  }
+
+  it("asks before pouring another account's words into this one, then merges when told", async () => {
+    stubServer({
+      "/api/auth/session": () => ({ status: 200, body: { account: MIKE, signupCodeRequired: false } }),
+    });
+    const remote: SyncRemote = {
+      pull: vi.fn(async () => ({ revision: 0 })),
+      push: vi.fn(async () => ({ ok: true as const, revision: 1 })),
+    };
+    const name = await browserWithWords();
+    const user = userEvent.setup();
+    renderSyncing(remote, name);
+
+    await user.click(await screen.findByRole("button", { name: "Account: mike. Sync paused" }));
+    expect(screen.getByRole("alert").textContent).toBe("This browser holds words from a different account.");
+    expect(remote.pull).not.toHaveBeenCalled();
+    expect(remote.push).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Bring them into mike" }));
+    expect(await screen.findByText("Synced just now.")).toBeTruthy();
+    expect(remote.push).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(LINKED_ACCOUNT_KEY)).toBe("a1");
+    expect(await wordsIn(name)).toBe(1);
+  });
+
+  it("replaces this browser's words with the account's when told", async () => {
+    stubServer({
+      "/api/auth/session": () => ({ status: 200, body: { account: MIKE, signupCodeRequired: false } }),
+    });
+    const remote: SyncRemote = {
+      pull: vi.fn(async () => ({ revision: 0 })),
+      push: vi.fn(async () => ({ ok: true as const, revision: 1 })),
+    };
+    const name = await browserWithWords();
+    const user = userEvent.setup();
+    renderSyncing(remote, name);
+
+    await user.click(await screen.findByRole("button", { name: "Account: mike. Sync paused" }));
+    await user.click(screen.getByRole("button", { name: "Replace with mike's words" }));
+    expect(await screen.findByText("Synced just now.")).toBeTruthy();
+    expect(remote.push).not.toHaveBeenCalled();
+    expect(await wordsIn(name)).toBe(0);
   });
 
   it("describes how long ago the last sync was", () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useState } from "react";
 import { Icon } from "../ui/Icon";
 import { useAccount, type SyncStatus } from "./AccountProvider";
 
@@ -15,6 +17,7 @@ export function describeSyncTime(at: string, now: Date): string {
 
 export function describeSync(sync: SyncStatus, now: Date): string {
   if (sync.phase === "syncing") return "Syncing…";
+  if (sync.phase === "needs-choice") return sync.message ?? "This browser holds words from a different account.";
   if (sync.phase === "error") return sync.message ?? "Syncing failed.";
   if (sync.lastSyncedAt === null) return "Not synced on this device yet.";
   return `Synced ${describeSyncTime(sync.lastSyncedAt, now)}.`;
@@ -24,6 +27,7 @@ export function describeSync(sync: SyncStatus, now: Date): string {
 export function SyncSection() {
   const { sync, syncNow } = useAccount();
   const failed = sync.phase === "error";
+  if (sync.phase === "needs-choice") return <AccountSwitchChoice />;
 
   return (
     <div className="flex flex-col gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-4)]">
@@ -50,6 +54,55 @@ export function SyncSection() {
       >
         {failed ? "Try again" : "Sync now"}
       </button>
+    </div>
+  );
+}
+
+/**
+ * Shown instead of syncing when this browser's words were last synced with a
+ * different account. Nothing is uploaded or removed until the person picks.
+ */
+function AccountSwitchChoice() {
+  const { state, sync, resolveAccountSwitch } = useAccount();
+  const [busy, setBusy] = useState(false);
+  const username = state.status === "signed-in" ? state.account.username : "this account";
+
+  async function choose(choice: "merge" | "replace") {
+    setBusy(true);
+    try {
+      await resolveAccountSwitch(choice);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label="Words from another account"
+      className="flex flex-col gap-[var(--space-3)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-4)]"
+    >
+      <p role="alert" className="flex items-start gap-[var(--space-2)] text-[length:var(--text-label)]">
+        <Icon name="cloud-alert" size={20} className="shrink-0" />
+        {sync.message}
+      </p>
+      <p className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
+        Syncing is paused so the two vocabularies are not mixed by accident. Bring this browser&apos;s words into{" "}
+        {username}&apos;s account, or replace them with {username}&apos;s words. Replacing removes this browser&apos;s copy,
+        so{" "}
+        <Link href="/transfer" className="underline underline-offset-4">
+          download a backup
+        </Link>{" "}
+        first if you want to keep it.
+      </p>
+      <div className="flex flex-wrap gap-[var(--space-2)]">
+        <button type="button" className="pill pill-muted" disabled={busy} onClick={() => void choose("merge")}>
+          Bring them into {username}
+        </button>
+        <button type="button" className="pill pill-muted" disabled={busy} onClick={() => void choose("replace")}>
+          Replace with {username}&apos;s words
+        </button>
+      </div>
     </div>
   );
 }
