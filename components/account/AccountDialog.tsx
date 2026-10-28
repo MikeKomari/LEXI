@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
+import { SyncSection } from "./SyncSection";
 import { useAccount } from "./AccountProvider";
 import { PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "@/domain/account";
 import type { AuthField } from "@/lib/account-client";
@@ -16,15 +17,13 @@ type Mode = (typeof MODES)[number];
 
 type AccountDialogProps = {
   onDone: () => void;
-  /** Rendered under the signed-in heading, for the sync status and controls. */
-  children?: React.ReactNode;
 };
 
 /**
  * Log in, create an account, or (when signed in) see who you are and log out.
  * A native modal dialog like the profile, so focus is trapped and Escape closes it.
  */
-export function AccountDialog({ onDone, children }: AccountDialogProps) {
+export function AccountDialog({ onDone }: AccountDialogProps) {
   const { state, logIn, register, logOut } = useAccount();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -105,7 +104,7 @@ export function AccountDialog({ onDone, children }: AccountDialogProps) {
                 Signed in as <strong className="text-[var(--color-ink)]">{state.account.username}</strong>.
               </p>
             </div>
-            {children}
+            <SyncSection />
             {error && (
               <p role="alert" className="text-[length:var(--text-label)] text-danger">
                 {error.message}

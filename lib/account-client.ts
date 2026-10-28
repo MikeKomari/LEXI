@@ -1,5 +1,7 @@
+import type { RemoteSnapshot, SyncRemote } from "@/application/sync";
+
 /*
- * The browser's side of /api/auth. Every call resolves to a plain result
+ * The browser's side of /api/auth and /api/sync. Every call resolves to a plain result
  * rather than throwing on a 4xx, so the forms can show the server's message
  * next to the field it names.
  */
@@ -86,4 +88,48 @@ export function logIn(username: string, password: string): Promise<AuthResult> {
 export async function logOut(): Promise<void> {
   const response = await send("/api/auth/logout", { method: "POST" });
   if (!response.ok) throw new AccountServerError((await readError(response)).error?.message);
+}
+
+/** The session ended (expired or logged out elsewhere) while syncing. */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super("Your session has ended. Log in again to keep syncing.");
+    this.name = "SessionExpiredError";
+  }
+}
+
+/** Gzips the upload where the browser can, which keeps a large vocabulary under the server's size limit. */
+async function compress(text: string): Promise<{ body: BodyInit; type: string }> {
+  if (typeof CompressionStream === "undefined") return { body: text, type: "application/json" };
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return { body: await new Response(stream).blob(), type: "application/gzip" };
+}
+
+export function httpSyncRemote(): SyncRemote {
+  return {
+    async pull(knownRevision) {
+      const query = knownRevision === null ? "" : `?known=${knownRevision}`;
+      const response = await send(`/api/sync${query}`);
+      if (response.status === 401) throw new SessionExpiredError();
+      if (!response.ok) throw new AccountServerError((await readError(response)).error?.message);
+      return (await response.json()) as RemoteSnapshot;
+    },
+
+    async push(backup, baseRevision) {
+      const { body, type } = await compress(JSON.stringify(backup));
+      const response = await send("/api/sync", {
+        method: "PUT",
+        headers: { "content-type": type, "x-lexi-base-revision": String(baseRevision) },
+        body,
+      });
+      if (response.status === 401) throw new SessionExpiredError();
+      if (response.status === 409) {
+        const { revision } = (await response.json()) as { revision: number };
+        return { ok: false, revision };
+      }
+      if (!response.ok) throw new AccountServerError((await readError(response)).error?.message);
+      const { revision } = (await response.json()) as { revision: number };
+      return { ok: true, revision };
+    },
+  };
 }

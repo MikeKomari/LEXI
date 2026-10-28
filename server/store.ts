@@ -14,6 +14,15 @@ export type StoredAccount = Account & {
   passwordHash: string;
 };
 
+export type Snapshot = {
+  /** 0 when the account has never synced. */
+  revision: number;
+  /** The backup as JSON text. Left out when the caller already holds this revision. */
+  data?: string;
+};
+
+export type SnapshotWrite = { ok: true; revision: number } | { ok: false; revision: number };
+
 export interface AccountStore {
   /** Returns null when the username is already taken. */
   createAccount(username: string, passwordHash: string): Promise<Account | null>;
@@ -24,4 +33,12 @@ export interface AccountStore {
   findSession(tokenHash: Buffer, now: Date): Promise<Account | undefined>;
   deleteSession(tokenHash: Buffer): Promise<void>;
   deleteExpiredSessions(accountId: string, now: Date): Promise<void>;
+
+  readSnapshot(accountId: string, knownRevision?: number): Promise<Snapshot>;
+  /**
+   * Stores `data` only if the stored revision is still `baseRevision` (0 for
+   * the first write). Otherwise nothing changes and the current revision comes
+   * back with `ok: false`.
+   */
+  writeSnapshot(accountId: string, baseRevision: number, data: string): Promise<SnapshotWrite>;
 }

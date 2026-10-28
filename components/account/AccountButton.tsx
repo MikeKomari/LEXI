@@ -4,11 +4,13 @@ import { useState } from "react";
 import { IconButton } from "../ui/IconButton";
 import type { IconName } from "../ui/Icon";
 import { AccountDialog } from "./AccountDialog";
-import { useAccount, type AccountState } from "./AccountProvider";
+import { useAccount, type AccountState, type SyncStatus } from "./AccountProvider";
 
-function describe(state: AccountState): { icon: IconName; label: string } {
+function describe(state: AccountState, sync: SyncStatus): { icon: IconName; label: string } {
   switch (state.status) {
     case "signed-in":
+      if (sync.phase === "error") return { icon: "cloud-alert", label: `Account: ${state.account.username}. Sync failed` };
+      if (sync.phase === "syncing") return { icon: "cloud", label: `Account: ${state.account.username}. Syncing` };
       return { icon: "cloud-check", label: `Account: ${state.account.username}` };
     case "unavailable":
       return { icon: "cloud-off", label: "Account server unreachable" };
@@ -17,11 +19,11 @@ function describe(state: AccountState): { icon: IconName; label: string } {
   }
 }
 
-/** The header's way into the account dialog; its icon says whether you are signed in. */
+/** The header's way into the account dialog; its icon says whether you are signed in and synced. */
 export function AccountButton() {
-  const { state } = useAccount();
+  const { state, sync } = useAccount();
   const [open, setOpen] = useState(false);
-  const { icon, label } = describe(state);
+  const { icon, label } = describe(state, sync);
 
   return (
     <>
