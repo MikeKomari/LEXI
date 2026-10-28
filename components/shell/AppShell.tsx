@@ -13,6 +13,7 @@ import { useLiveQuery } from "../useLiveQuery";
 import { reviewOverviewStats } from "@/application/review";
 import { useProfile } from "../useProfile";
 import { ProfileDialog } from "../profile/ProfileDialog";
+import { AccountButton } from "../account/AccountButton";
 import { requestFocus, type FocusTarget } from "@/lib/focus-request";
 import { initialsOf } from "@/lib/profile";
 
@@ -73,6 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 label="Search vocabulary"
                 onClick={() => goAndFocus("/vocabulary", "search")}
               />
+              <AccountButton />
               <button
                 type="button"
                 title={avatarLabel}

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
+import { AccountProvider } from "@/components/account/AccountProvider";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import { AppShell } from "@/components/shell/AppShell";
 import "../tokens.css";
@@ -59,7 +60,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           every page change, and only the page content re-renders.
         */}
         <DatabaseProvider>
-          <AppShell>{children}</AppShell>
+          <AccountProvider>
+            <AppShell>{children}</AppShell>
+          </AccountProvider>
         </DatabaseProvider>
       </body>
     </html>

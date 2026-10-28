@@ -10,6 +10,10 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
+  Cloud,
+  CloudAlert,
+  CloudCheck,
+  CloudOff,
   ChevronRight,
   CircleHelp,
   Download,
@@ -17,7 +21,9 @@ import {
   Inbox,
   LayoutDashboard,
   Link2,
+  LoaderCircle,
   Lock,
+  LogOut,
   Moon,
   Plus,
   RefreshCw,
@@ -63,6 +69,12 @@ const GLYPHS = {
   download: Download,
   upload: Upload,
   volume: Volume2,
+  cloud: Cloud,
+  "cloud-check": CloudCheck,
+  "cloud-alert": CloudAlert,
+  "cloud-off": CloudOff,
+  "log-out": LogOut,
+  loader: LoaderCircle,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof GLYPHS;

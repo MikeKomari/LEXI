@@ -139,7 +139,22 @@ That clears it. It happens when `app/layout.tsx` changes its font configuration 
 
 ## Deployment
 
-Deploys to Vercel with no configuration. There is no server, no database, no environment variable and no secret to set, so importing the repository and letting Vercel run `npm install && npm run build` is the whole process.
+Deploys to Vercel. Without environment variables LEXI runs entirely in the browser, as it always has. Optional accounts (TSD D-031) need Postgres; set these in the Vercel project (Settings → Environment Variables), using `.env.example` as the template:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | The pooled `lexi_app` URL with `sslmode=verify-full` and no `sslrootcert` path |
+| `PGSSLROOTCERT` | The full PEM text of the database CA (a file path works locally) |
+| `LEXI_SIGNUP_CODE` | Optional. When set, creating an account needs this code |
+
+Create or update the tables before deploying code that needs them. Migrations run as `lexi_owner` over the SSH tunnel, never through the pooler:
+
+```bash
+db-tunnel -d
+npm run db:migrate   # applies server/migrations/*.sql once each, using DIRECT_URL from .env.local
+```
+
+The pooler port must be reachable from Vercel, which has no fixed egress IP, so the database host's firewall has to allow it from anywhere (the pooler only accepts the app roles).
 
 `output: "standalone"` is deliberately **not** applied to Vercel builds. Vercel does its own output tracing, and enabling standalone output alongside it makes Next 16 fail during the post-build packaging step on Vercel's side even when the build itself succeeds. `next.config.ts` therefore enables standalone only when `DOCKER_BUILD=1`, which the Dockerfile sets for the container build.
 
