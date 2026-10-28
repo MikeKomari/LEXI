@@ -4,6 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountButton } from "@/components/account/AccountButton";
 import { AccountProvider } from "@/components/account/AccountProvider";
+import { DatabaseProvider } from "@/components/DatabaseProvider";
+import { describeSyncTime } from "@/components/account/SyncSection";
+import type { SyncRemote } from "@/application/sync";
+import { SYNC_MARK_KEY } from "@/lib/sync-mark";
 
 type Route = (init: RequestInit | undefined) => { status: number; body: unknown };
 
@@ -37,6 +41,7 @@ function renderButton() {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 describe("account dialog", () => {
@@ -127,5 +132,67 @@ describe("account dialog", () => {
     await user.click(await screen.findByRole("button", { name: "Account server unreachable" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Could not reach the account server/);
     expect(screen.queryByLabelText("Username")).toBeNull();
+  });
+});
+
+describe("syncing", () => {
+  function renderSyncing(remote: SyncRemote) {
+    return render(
+      <DatabaseProvider databaseName={`lexi-account-${crypto.randomUUID()}`}>
+        <AccountProvider remote={remote}>
+          <AccountButton />
+        </AccountProvider>
+      </DatabaseProvider>,
+    );
+  }
+
+  it("syncs on sign-in and shows when, remembering the revision on this device", async () => {
+    stubServer({
+      "/api/auth/session": () => ({ status: 200, body: { account: MIKE, signupCodeRequired: false } }),
+    });
+    const remote: SyncRemote = {
+      pull: vi.fn(async () => ({ revision: 0 })),
+      push: vi.fn(async () => ({ ok: true as const, revision: 1 })),
+    };
+    const user = userEvent.setup();
+    renderSyncing(remote);
+
+    await user.click(await screen.findByRole("button", { name: "Account: mike" }));
+    expect((await screen.findByText("Synced just now.")).getAttribute("role")).toBe("status");
+    expect(remote.pull).toHaveBeenCalledWith(null);
+    // An empty browser on an empty account has nothing to upload.
+    expect(remote.push).not.toHaveBeenCalled();
+    expect(JSON.parse(window.localStorage.getItem(SYNC_MARK_KEY) ?? "{}")).toMatchObject({ accountId: "a1", revision: 0 });
+  });
+
+  it("shows a failed sync and lets the person try again", async () => {
+    stubServer({
+      "/api/auth/session": () => ({ status: 200, body: { account: MIKE, signupCodeRequired: false } }),
+    });
+    let fail = true;
+    const remote: SyncRemote = {
+      pull: vi.fn(async () => {
+        if (fail) throw new Error("Could not reach the account server.");
+        return { revision: 0 };
+      }),
+      push: vi.fn(async () => ({ ok: true as const, revision: 1 })),
+    };
+    const user = userEvent.setup();
+    renderSyncing(remote);
+
+    await user.click(await screen.findByRole("button", { name: /Account: mike/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not reach the account server.");
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Synced just now.")).toBeTruthy();
+  });
+
+  it("describes how long ago the last sync was", () => {
+    const now = new Date("2026-10-28T12:00:00");
+    expect(describeSyncTime(new Date("2026-10-28T11:59:30").toISOString(), now)).toBe("just now");
+    expect(describeSyncTime(new Date("2026-10-28T11:59:00").toISOString(), now)).toBe("a minute ago");
+    expect(describeSyncTime(new Date("2026-10-28T11:45:00").toISOString(), now)).toBe("15 minutes ago");
+    expect(describeSyncTime(new Date("2026-10-28T09:05:00").toISOString(), now)).toMatch(/^at /);
+    expect(describeSyncTime(new Date("2026-10-26T09:05:00").toISOString(), now)).toMatch(/^on /);
   });
 });

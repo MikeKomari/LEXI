@@ -171,7 +171,7 @@ Then visit `http://localhost:3000`.
 
 Two consequences worth understanding before pointing anyone at a URL:
 
-1. **Every visitor gets their own empty database.** IndexedDB is per browser profile. A deployed instance is not a shared or hosted copy of your vocabulary; it is the same app, and each browser filling it in has its own separate data. Your local records do not travel to the deployment, and two devices will not see each other's.
+1. **Every browser has its own database.** IndexedDB is per browser profile, so a deployed instance starts empty in each browser. To see the same words on several devices, log in to the same account on each (the cloud button in the header): signed-in devices sync through the server (TSD D-032). Signed out, nothing leaves the browser.
 2. **There is no backup or restore yet** (BACKLOG LEXI-006 and LEXI-007). On one machine that is survivable, because the data stays put. On a deployment it means a visitor who clears site data, or switches browser, loses everything with no way to export it. Treat a public deployment as a demo until backup and restore exist.
 
 `/` currently renders fabricated review figures. Deploying as-is shows a visitor invented numbers. Either build LEXI-021 and LEXI-020 first, or accept that the Dashboard is a mockup.
