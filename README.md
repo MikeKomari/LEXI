@@ -139,7 +139,22 @@ That clears it. It happens when `app/layout.tsx` changes its font configuration 
 
 ## Deployment
 
-Deploys to Vercel with no configuration. There is no server, no database, no environment variable and no secret to set, so importing the repository and letting Vercel run `npm install && npm run build` is the whole process.
+Deploys to Vercel. Without environment variables LEXI runs entirely in the browser, as it always has. Optional accounts (TSD D-031) need Postgres; set these in the Vercel project (Settings → Environment Variables), using `.env.example` as the template:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | The pooled `lexi_app` URL with `sslmode=verify-full` and no `sslrootcert` path |
+| `PGSSLROOTCERT` | The full PEM text of the database CA (a file path works locally) |
+| `LEXI_SIGNUP_CODE` | When set, creating an account needs this code. Set it on any public URL: without it anyone can register and store up to 16 MB per account in your database |
+
+Create or update the tables before deploying code that needs them. Migrations run as `lexi_owner` over the SSH tunnel, never through the pooler:
+
+```bash
+db-tunnel -d
+npm run db:migrate   # applies server/migrations/*.sql once each, using DIRECT_URL from .env.local
+```
+
+The pooler port must be reachable from Vercel, which has no fixed egress IP, so the database host's firewall has to allow it from anywhere (the pooler only accepts the app roles).
 
 `output: "standalone"` is deliberately **not** applied to Vercel builds. Vercel does its own output tracing, and enabling standalone output alongside it makes Next 16 fail during the post-build packaging step on Vercel's side even when the build itself succeeds. `next.config.ts` therefore enables standalone only when `DOCKER_BUILD=1`, which the Dockerfile sets for the container build.
 
@@ -156,7 +171,7 @@ Then visit `http://localhost:3000`.
 
 Two consequences worth understanding before pointing anyone at a URL:
 
-1. **Every visitor gets their own empty database.** IndexedDB is per browser profile. A deployed instance is not a shared or hosted copy of your vocabulary; it is the same app, and each browser filling it in has its own separate data. Your local records do not travel to the deployment, and two devices will not see each other's.
+1. **Every browser has its own database.** IndexedDB is per browser profile, so a deployed instance starts empty in each browser. To see the same words on several devices, log in to the same account on each (the cloud button in the header): signed-in devices sync through the server (TSD D-032). Signed out, nothing leaves the browser.
 2. **There is no backup or restore yet** (BACKLOG LEXI-006 and LEXI-007). On one machine that is survivable, because the data stays put. On a deployment it means a visitor who clears site data, or switches browser, loses everything with no way to export it. Treat a public deployment as a demo until backup and restore exist.
 
 `/` currently renders fabricated review figures. Deploying as-is shows a visitor invented numbers. Either build LEXI-021 and LEXI-020 first, or accept that the Dashboard is a mockup.

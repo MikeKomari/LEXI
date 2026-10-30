@@ -17,10 +17,14 @@ import type { LanguageCode } from "@/domain/language";
 import { relationshipLabel } from "@/domain/relationships";
 import { isTricky } from "@/domain/review";
 import { buildCharacterIndex, characterLinksFor, type CharacterLink } from "@/domain/characters";
+import { findSharedForms } from "@/domain/duplicates";
 import type { Clock, IdSource } from "./capture";
 
-/** Which words a list shows: live ones, ones with a card due now, ones you keep forgetting, or archived ones. */
-export type VocabularyShow = "active" | "due" | "tricky" | "archived";
+/**
+ * Which words a list shows: live ones, ones with a card due now, ones you keep
+ * forgetting, live ones sharing a written form with another word, or archived ones.
+ */
+export type VocabularyShow = "active" | "due" | "tricky" | "duplicates" | "archived";
 
 export type VocabularyFilter = {
   query?: string;
@@ -117,6 +121,9 @@ export async function listVocabulary(
       stores.reviewStates.all(),
     ]);
     const stateByEntry = new Map<EntityId, ReviewState>(states.map((state) => [state.languageEntryId, state]));
+    const liveIds = new Set(concepts.map((concept) => concept.id));
+    const shared =
+      show === "duplicates" ? findSharedForms(entries.filter((entry) => liveIds.has(entry.conceptId))) : undefined;
 
     const byConcept = new Map<EntityId, LanguageEntry[]>();
     for (const entry of entries) {
@@ -147,9 +154,18 @@ export async function listVocabulary(
           return false;
         }
         if (show === "tricky" && !row.entries.some((entry) => isTricky(stateByEntry.get(entry.id)))) return false;
+        if (shared && !shared.has(row.concept.id)) return false;
         return row.entries.length > 0 && conceptMatches(row.concept, row.entries, { ...filter, includeArchived });
       })
-      .sort((a, b) => a.concept.label.localeCompare(b.concept.label));
+      .sort((a, b) => {
+        // Duplicates sit next to each other, ordered by the form they share.
+        if (shared) {
+          const formA = shared.get(a.concept.id)!.forms[0]!.writtenForm;
+          const formB = shared.get(b.concept.id)!.forms[0]!.writtenForm;
+          if (formA !== formB) return formA.localeCompare(formB);
+        }
+        return a.concept.label.localeCompare(b.concept.label);
+      });
   });
 }
 

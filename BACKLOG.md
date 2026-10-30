@@ -56,6 +56,11 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-034 — Per-word link graph | Done | `components/vocabulary/ConceptGraph.tsx` in the word panel (TSD D-022); `tests/unit/components/vocabulary.test.tsx`. |
 | LEXI-035 — Welcome, local profile and guide | Done | `lib/profile.ts` (localStorage only, TSD D-024), `components/profile/ProfileDialog.tsx`, `/guide` (`components/guide/GuideScreen.tsx`); `tests/unit/domain/profile.test.ts`, `tests/unit/components/profile.test.tsx`, `tests/unit/components/guide.test.tsx`. |
 | LEXI-036 — LEXI's own visual identity | Done | TSD D-025, [DESIGN.md](DESIGN.md). Re-picked palette with a plum `--color-action`, Bricolage Grotesque display face, three-stroke logo, due count on the Review tab in place of the bell. Layout unchanged; 302 tests and the production build pass. |
+| LEXI-037 — Backup reminder | Done | `lib/last-backup.ts` (TSD D-027), `components/dashboard/BackupReminderCard.tsx`, last-download line on `/transfer`; `tests/unit/domain/last-backup.test.ts`, `tests/unit/components/backup-reminder.test.tsx`. |
+| LEXI-038 — Bulk edits in Vocabulary | Done | `application/bulk.ts` (TSD D-028), `components/vocabulary/BulkBar.tsx`, Select mode in `VocabularyScreen`; `tests/unit/application/bulk.test.ts`, bulk cases in `tests/unit/components/vocabulary.test.tsx`. |
+| LEXI-039 — Merge duplicate words | Done | `domain/duplicates.ts`, `application/merge.ts` (TSD D-029), Possible duplicates view and the panel's Same word as section; `tests/unit/domain/duplicates.test.ts`, `tests/unit/application/merge.test.ts`, merge case in `tests/unit/components/vocabulary.test.tsx`. |
+| LEXI-040 — Accounts | Done | Register, log in and log out (TSD D-031): `domain/account.ts`, `server/` (scrypt passwords, hashed session tokens, Postgres store), `app/api/auth/*`, `components/account/`; tables in `server/migrations/001_accounts.sql`. `tests/unit/domain/account.test.ts`, `tests/unit/server/*`, `tests/unit/components/account.test.tsx`. Not yet: rate limiting, password reset. |
+| LEXI-041 — Sync across devices | Done | Snapshot sync with revision checks (TSD D-032): `application/sync.ts`, `server/sync-handlers.ts`, `app/api/sync/route.ts`, `lib/sync-mark.ts`, sync status in the account dialog; table in `server/migrations/002_snapshots.sql`. `tests/unit/application/sync.test.ts`, `tests/unit/server/sync-handlers.test.ts`, `tests/unit/components/account.test.tsx`. Known limit: removals that are not archives can return when two devices both changed before syncing. |
 | LEXI-028 — Implement the design token layer | Done | `tokens.css`, `app/globals.css` |
 | LEXI-029 — Build the application shell | Done | `components/shell/` |
 | LEXI-030 — Build the design component set | Done | `components/ui/`, `components/dashboard/` |
@@ -284,7 +289,7 @@ These items are deliberately excluded from the MVP and should not be pulled into
 - Streaks, achievements, points, and other gamification.
 - Handwriting recognition, stroke-order animation, and full grammar courses.
 - Graph visualization as a required interface.
-- Backend synchronization, hosted database, account system, and multi-device merge.
+- Per-record sync with tombstones and real-time push between devices. (Accounts and snapshot sync are built: TSD D-031, D-032, LEXI-040, LEXI-041.)
 
 ## Change History
 

@@ -6,6 +6,7 @@ import { Icon } from "../ui/Icon";
 import { ListCard } from "../ui/ListCard";
 import { RankedRow } from "../ui/RankedRow";
 import { useLiveQuery } from "../useLiveQuery";
+import { BackupReminderCard } from "./BackupReminderCard";
 import { CoverageCard } from "./CoverageCard";
 import { DashboardGreeting } from "./DashboardGreeting";
 import { ForecastCard } from "./ForecastCard";
@@ -107,6 +108,8 @@ export function DashboardScreen() {
         </div>
 
         <div className="flex flex-col gap-[var(--gutter)]">
+          <BackupReminderCard hasData={(summary?.concepts ?? 0) > 0} />
+
           <Card title="Next up" subtitle="Pick up where you left off">
             <div className="flex flex-col gap-[var(--gutter)]">
               {nextSteps.map((step, index) => (

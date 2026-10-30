@@ -10,7 +10,7 @@ LEXI's design language. The values below are LEXI's own and live in `tokens.css`
 - **Personality:** personal and multilingual. The dashboard greets the reader by name, in Chinese, Japanese, Korean or English, and every count is broken down per language.
 - **Density:** medium-airy. Generous padding inside cards, clear gaps between cards, never cramped.
 - **Overall look:** a large rounded app window floating on a lilac-to-rose backdrop with a warm peach glow low on the left. Everything inside is made of rounded, softly translucent cards.
-- **One strong colour:** nearly all UI is pastel. A single deep plum (`--color-action`) is reserved for the *active* or *primary* thing in each area: the current tab, the current rail item, primary buttons and the logo tile.
+- **One strong colour:** nearly all UI is pastel. A single deep plum (`--color-action`) is reserved for the *active* or *primary* thing in each area: the current tab, the current rail item and primary buttons. The logo is the one exception to the palette: it keeps Nanashi Indigo and Star Gold (see Logo below).
 
 ## 2. Design Tokens
 
@@ -28,7 +28,8 @@ LEXI's design language. The values below are LEXI's own and live in `tokens.css`
 | `--color-surface-pill-muted` | Neutral tracks, muted pills | `#ebe5ec` |
 | `--color-ink` | Primary text (plum-black) | `#1e1424` |
 | `--color-ink-muted` | Secondary and helper text; 6.2:1 on the inset surface | `#605566` |
-| `--color-action` | Active tab and rail item, primary buttons, logo tile, ranked bars | `#46285a` (plum) |
+| `--color-action` | Active tab and rail item, primary buttons, ranked bars | `#46285a` (plum) |
+| `--color-logo-mark` / `-star` / `-keyline` | The logo only: Nanashi Indigo tile, Star Gold sparkle, violet keyline in dark mode (transparent in light) | `#4b0082` / `#ffc857` / `transparent` |
 | `--color-on-action` | Text and icons on `--color-action` | `#ffffff` |
 | `--color-on-accent` | Text on a pastel accent fill (the Review tab's due count) | `#1e1424` |
 | `--color-track` | Neutral progress track | `#e2dbe3` |
@@ -169,7 +170,7 @@ Breakpoints are not CSS custom properties (media queries cannot read them); keep
 
 - One large **rounded window** centred on the full-bleed backdrop, with a soft diffuse shadow. Backdrop visible on all sides. From the md breakpoint the window is pinned to the viewport and only the content scrolls inside it.
 - **Top bar** inside the window:
-  - Left: the **LEXI mark** — three rising strokes after 三 ("three", one per language) on a plum rounded tile.
+  - Left: the **LEXI mark** — the 宀 roof of 字 ("character") over a gold four-point sparkle, cut out of a Nanashi Indigo tile (`components/brand/LexiMark.tsx`).
   - Centre: **pill tabs** — Dashboard, Inbox, Vocabulary, Review. The active tab is a plum pill with white text; inactive tabs are white pills. The Review tab carries a small pink **due-count badge** when cards are due.
   - Right: a search icon button and the circular profile avatar (initials). There is no notification bell; a local-only app has nothing else to notify about.
 - **Left icon rail:** a narrow glass column of icon-only links (Inbox, Enrich, Vocabulary, Relationships, Review, Lists, Import and export, How LEXI works). The active item sits on a plum rounded tile. At the bottom: the light/dark toggle, then the plum `+` **New capture** button.
@@ -207,8 +208,8 @@ Breakpoints are not CSS custom properties (media queries cannot read them); keep
 
 ### Icons
 
-- **Lucide React**, named imports only, through the `Icon` wrapper that holds the defaults. The LEXI mark is a custom glyph built with `createLucideIcon`, so it sizes and colours like any other icon.
-- Sizes: 16 inline with small text, 20 default, 24 for primary navigation and the logo. Stroke 1.5 beside regular text, 2 beside semibold.
+- **Lucide React**, named imports only, through the `Icon` wrapper that holds the defaults. The logo is not an icon: it is `LexiMark`, drawn from the master artwork in `brand/` (rules in `brand/GUIDELINES.md`). Below 40 px it switches to the small-size cut.
+- Sizes: 16 inline with small text, 20 default, 24 for primary navigation. Stroke 1.5 beside regular text, 2 beside semibold.
 - Icons inherit `currentColor`. Hover, active and disabled states come from colour and opacity, never from swapping assets.
 - Icon-only buttons carry an `aria-label`; an icon next to a visible label is decorative and stays `aria-hidden`.
 
