@@ -8,6 +8,9 @@ import { SegmentedPills } from "../ui/SegmentedPills";
 import { ConceptPanel } from "./ConceptPanel";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
+import { BulkBar, type BulkResult } from "./BulkBar";
+import { bulkChangeSize, undoBulkChange } from "@/application/bulk";
+import { undoMerge, type MergeReceipt } from "@/application/merge";
 import {
   collectTags,
   groupVocabulary,
@@ -44,6 +47,9 @@ const STATUS_LABEL: Record<ReviewStatus, string> = {
 // Phones keep Chinese, meaning and status; the Japanese and Korean columns join from md.
 const COLUMNS =
   "grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_76px] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.6fr)_88px] items-center gap-[var(--space-3)]";
+// The same with a leading check column, while picking words for a bulk edit.
+const SELECT_COLUMNS =
+  "grid grid-cols-[18px_minmax(0,1fr)_minmax(0,1.4fr)_76px] md:grid-cols-[18px_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.6fr)_88px] items-center gap-[var(--space-3)]";
 
 function filterToLanguage(value: LanguageFilter): LanguageCode | "all" {
   if (value === "Chinese") return "zh";
@@ -84,22 +90,39 @@ function FormCell({ row, language }: { row: ConceptWithEntries; language: Langua
 type VocabRowProps = {
   row: ConceptWithEntries;
   active: boolean;
-  onSelect: (id: string) => void;
+  /** Set while picking words for a bulk edit: whether this one is picked. */
+  picked?: boolean;
+  onSelect: (id: string, range: boolean) => void;
 };
 
 // Memoised so selecting a word re-renders two rows, not the whole list.
-const VocabRow = memo(function VocabRow({ row, active, onSelect }: VocabRowProps) {
+const VocabRow = memo(function VocabRow({ row, active, picked, onSelect }: VocabRowProps) {
+  const selecting = picked !== undefined;
+  const highlighted = selecting ? picked : active;
   return (
     <li className="vocab-row">
       <button
         type="button"
         data-row={row.concept.id}
-        onClick={() => onSelect(row.concept.id)}
-        aria-current={active ? "true" : undefined}
-        className={`${COLUMNS} w-full rounded-[var(--radius-inner)] px-[var(--space-3)] py-[var(--space-2)] text-left transition-colors duration-[var(--motion-fast)] ${
-          active ? "bg-[var(--color-accent-lavender-soft)]" : "hover:bg-[var(--color-surface-inset)]"
+        onClick={(event) => onSelect(row.concept.id, event.shiftKey)}
+        aria-current={!selecting && active ? "true" : undefined}
+        aria-pressed={selecting ? picked : undefined}
+        className={`${selecting ? SELECT_COLUMNS : COLUMNS} w-full rounded-[var(--radius-inner)] px-[var(--space-3)] py-[var(--space-2)] text-left transition-colors duration-[var(--motion-fast)] ${
+          highlighted ? "bg-[var(--color-accent-lavender-soft)]" : "hover:bg-[var(--color-surface-inset)]"
         }`}
       >
+        {selecting && (
+          <span
+            aria-hidden="true"
+            className={`flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border ${
+              picked
+                ? "border-[var(--color-action)] bg-[var(--color-action)] text-[var(--color-on-action)]"
+                : "border-[color:color-mix(in_srgb,var(--color-ink)_30%,transparent)]"
+            }`}
+          >
+            {picked && <Icon name="check" size={16} />}
+          </span>
+        )}
         <FormCell row={row} language="zh" />
         <FormCell row={row} language="ja" />
         <FormCell row={row} language="ko" />
@@ -144,6 +167,12 @@ export function VocabularyScreen() {
   const [archived, setArchived] = useState<{ id: string; label: string } | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Picking words for a bulk edit replaces opening them in the panel.
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const anchorRef = useRef<string | null>(null);
+  const [bulk, setBulk] = useState<BulkResult | null>(null);
+  const [merged, setMerged] = useState<{ receipt: MergeReceipt; keptLabel: string } | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 140);
@@ -161,6 +190,8 @@ export function VocabularyScreen() {
       if (event.key === "/" && !typing) {
         event.preventDefault();
         searchRef.current?.focus();
+      } else if (event.key === "Escape" && !typing && selecting) {
+        stopSelecting();
       } else if (event.key === "Escape" && !typing && selectedId) {
         closePanel();
       }
@@ -192,6 +223,45 @@ export function VocabularyScreen() {
   const activeFilter = LANGUAGE_FILTERS.find((option) => filterToLanguage(option) === language) ?? "All";
 
   const select = useCallback((id: string) => setSelectedId(id), []);
+
+  // Shift-click picks every visible word between the last one clicked and this one.
+  const visibleIds = useMemo(
+    () => groups.flatMap((group) => (collapsed.has(group.key) ? [] : group.rows.map((row) => row.concept.id))),
+    [groups, collapsed],
+  );
+  const pick = useCallback(
+    (id: string, range: boolean) => {
+      const anchor = anchorRef.current;
+      setPicked((current) => {
+        const next = new Set(current);
+        const from = anchor ? visibleIds.indexOf(anchor) : -1;
+        const to = visibleIds.indexOf(id);
+        if (range && from >= 0 && to >= 0) {
+          for (const between of visibleIds.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(between);
+        } else if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        return next;
+      });
+      anchorRef.current = id;
+    },
+    [visibleIds],
+  );
+  // Only words the filters still show are edited, so a hidden pick cannot change by surprise.
+  const pickedIds = useMemo(() => rows.filter((row) => picked.has(row.concept.id)).map((row) => row.concept.id), [rows, picked]);
+
+  function startSelecting() {
+    setSelectedId(null);
+    setSelecting(true);
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setPicked(new Set());
+    anchorRef.current = null;
+  }
 
   function closePanel() {
     const id = selectedId;
@@ -237,6 +307,9 @@ export function VocabularyScreen() {
           setSelectedId(null);
           setArchived({ id, label });
         }}
+        onMerged={(receipt) =>
+          setMerged({ receipt, keptLabel: rows.find((row) => row.concept.id === receipt.keptId)?.concept.label ?? "this word" })
+        }
         // Docked beside the list, focus stays in the list so the arrow keys keep working.
         focusOnChange={!wide}
       />
@@ -274,6 +347,40 @@ export function VocabularyScreen() {
           >
             Undo
           </button>
+        </p>
+      )}
+
+      {merged && (
+        <p role="status" className="card-sub flex items-center gap-[var(--space-2)]">
+          Merged {merged.receipt.droppedLabel} into {merged.keptLabel}. The old word is kept under Archived.
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              if (db) void undoMerge(db, merged.receipt);
+              setMerged(null);
+            }}
+          >
+            Undo
+          </button>
+        </p>
+      )}
+
+      {bulk && (
+        <p role="status" className="card-sub flex items-center gap-[var(--space-2)]">
+          {bulk.message}
+          {bulkChangeSize(bulk.change) > 0 && (
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                if (db) void undoBulkChange(db, bulk.change);
+                setBulk(null);
+              }}
+            >
+              Undo
+            </button>
+          )}
         </p>
       )}
 
@@ -342,6 +449,7 @@ export function VocabularyScreen() {
               <option value="active">All words</option>
               <option value="due">Due now</option>
               <option value="tricky">Tricky words</option>
+              <option value="duplicates">Possible duplicates</option>
               <option value="archived">Archived</option>
             </select>
             <label className="sr-only" htmlFor="vocabulary-grouping">
@@ -362,12 +470,40 @@ export function VocabularyScreen() {
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={selecting ? stopSelecting : startSelecting}
+              aria-pressed={selecting}
+              className={`pill ${selecting ? "pill-action" : ""}`}
+            >
+              <Icon name="check" size={16} />
+              {selecting ? "Done" : "Select"}
+            </button>
           </div>
+
+          {selecting && db && (
+            <BulkBar
+              db={db}
+              pickedIds={pickedIds}
+              shownCount={rows.length}
+              tags={tags}
+              archivedView={show === "archived"}
+              onPickAll={() => setPicked(new Set(rows.map((row) => row.concept.id)))}
+              onClear={() => setPicked(new Set())}
+              onDone={(result) => {
+                setArchived(null);
+                setBulk(result);
+                // Archived or restored words leave this view, so their picks go too.
+                if (result.change.kind === "archive" || result.change.kind === "restore") setPicked(new Set());
+              }}
+            />
+          )}
 
           <div
             aria-hidden="true"
-            className={`${COLUMNS} border-b border-[color:color-mix(in_srgb,var(--color-ink)_8%,transparent)] px-[calc(var(--card-padding)+var(--space-3))] pb-[var(--space-2)] text-[length:var(--text-caption)] text-[var(--color-ink-muted)]`}
+            className={`${selecting ? SELECT_COLUMNS : COLUMNS} border-b border-[color:color-mix(in_srgb,var(--color-ink)_8%,transparent)] px-[calc(var(--card-padding)+var(--space-3))] pb-[var(--space-2)] text-[length:var(--text-caption)] text-[var(--color-ink-muted)]`}
           >
+            {selecting && <span />}
             <span>中文</span>
             <span className="hidden md:inline">日本語</span>
             <span className="hidden md:inline">한국어</span>
@@ -415,7 +551,13 @@ export function VocabularyScreen() {
                       {!isCollapsed && remaining > 0 && (
                         <ul>
                           {group.rows.slice(0, take).map((row) => (
-                            <VocabRow key={row.concept.id} row={row} active={row.concept.id === selectedId} onSelect={select} />
+                            <VocabRow
+                              key={row.concept.id}
+                              row={row}
+                              active={row.concept.id === selectedId}
+                              picked={selecting ? picked.has(row.concept.id) : undefined}
+                              onSelect={selecting ? pick : select}
+                            />
                           ))}
                         </ul>
                       )}

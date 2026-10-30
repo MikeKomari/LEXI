@@ -159,6 +159,21 @@ async function clearEverything(stores: LexiStores): Promise<void> {
   ]);
 }
 
+async function writeEverything(stores: LexiStores, backup: Backup): Promise<void> {
+  await Promise.all([
+    stores.concepts.putMany(backup.concepts),
+    stores.languageEntries.putMany(backup.languageEntries),
+    stores.examples.putMany(backup.examples),
+    stores.relationships.putMany(backup.relationships),
+    stores.reviewStates.putMany(backup.reviewStates),
+    stores.captureItems.putMany(backup.captureItems),
+    stores.lists.putMany(backup.lists),
+    stores.listMemberships.putMany(backup.listMemberships),
+    stores.legacyFieldSets.putMany(backup.legacyFieldSets),
+    stores.reviewLog.putMany(backup.reviewLog),
+  ]);
+}
+
 /**
  * Writes a parsed backup in one transaction, so a failure leaves the database
  * exactly as it was.
@@ -196,20 +211,30 @@ export async function restoreBackup(
       };
     }
 
-    await Promise.all([
-      stores.concepts.putMany(incoming.concepts),
-      stores.languageEntries.putMany(incoming.languageEntries),
-      stores.examples.putMany(incoming.examples),
-      stores.relationships.putMany(incoming.relationships),
-      stores.reviewStates.putMany(incoming.reviewStates),
-      stores.captureItems.putMany(incoming.captureItems),
-      stores.lists.putMany(incoming.lists),
-      stores.listMemberships.putMany(incoming.listMemberships),
-      stores.legacyFieldSets.putMany(incoming.legacyFieldSets),
-      stores.reviewLog.putMany(incoming.reviewLog),
-    ]);
+    await writeEverything(stores, incoming);
 
     const { exportedAt: _at, applicationVersion: _version, ...written } = summarizeBackup(incoming);
     return { mode, written };
+  });
+}
+
+/**
+ * Replaces everything with `backup`, but only if `accept` approves what is
+ * stored at that moment. The check, the replace and the read-back share one
+ * transaction, so a write from another tab cannot land between them and be
+ * wiped. `accept` must be synchronous: awaiting anything but IndexedDB inside
+ * would let the transaction commit early. Returns what is stored afterwards,
+ * or null when `accept` refused and nothing changed.
+ */
+export async function replaceBackupIf(
+  db: LexiDatabase,
+  backup: Backup,
+  accept: (current: Backup) => boolean,
+): Promise<Backup | null> {
+  return db.run(async (stores) => {
+    if (!accept(await readEverything(stores, backup.exportedAt))) return null;
+    await clearEverything(stores);
+    await writeEverything(stores, backup);
+    return readEverything(stores, backup.exportedAt);
   });
 }

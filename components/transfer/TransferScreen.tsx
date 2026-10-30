@@ -5,6 +5,7 @@ import { Card } from "../ui/Card";
 import { CsvImportCard } from "./CsvImportCard";
 import { Icon } from "../ui/Icon";
 import { useLexiDatabase } from "../DatabaseProvider";
+import { useLastBackup } from "../useLastBackup";
 import { useLiveQuery } from "../useLiveQuery";
 import {
   backupFileName,
@@ -20,6 +21,7 @@ import {
 import type { Backup } from "@/domain/backup";
 import type { DomainIssue } from "@/domain/errors";
 import { downloadText } from "@/lib/download";
+import { daysSinceBackup, describeBackupAge, recordBackup } from "@/lib/last-backup";
 
 export function downloadBackup(backup: Backup): void {
   downloadText(backupFileName(backup), serializeBackup(backup), "application/json");
@@ -66,6 +68,7 @@ export function TransferScreen() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const { data: current } = useLiveQuery(async (database) => summarizeBackup(await exportBackup(database)), []);
+  const lastBackup = useLastBackup();
 
   const [exporting, setExporting] = useState(false);
   const [staged, setStaged] = useState<Staged | null>(null);
@@ -83,6 +86,7 @@ export function TransferScreen() {
     setExporting(true);
     try {
       downloadBackup(await exportBackup(db));
+      recordBackup(new Date());
     } finally {
       setExporting(false);
     }
@@ -167,6 +171,13 @@ export function TransferScreen() {
         }
       >
         {current ? <SummaryList summary={current} /> : <p className="card-sub">Reading your local database</p>}
+        {lastBackup !== undefined && (
+          <p className="card-sub">
+            {lastBackup === null
+              ? "No backup has been downloaded on this device yet."
+              : `Last backup downloaded ${describeBackupAge(daysSinceBackup(lastBackup, new Date()))}.`}
+          </p>
+        )}
         <p className="card-sub flex items-start gap-[var(--space-2)]">
           <Icon name="lock" size={16} />
           The file is personal data: it holds your whole vocabulary and review history. LEXI never

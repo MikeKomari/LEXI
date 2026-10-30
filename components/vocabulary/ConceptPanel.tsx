@@ -21,6 +21,7 @@ import {
 } from "@/application/vocabulary";
 import type { LexiDatabase } from "@/application/repositories";
 import { addToList, listsForConcept, removeFromList } from "@/application/lists";
+import { findDuplicatesOf, mergeConcepts, type MergeReceipt } from "@/application/merge";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import type { Example, LanguageEntry } from "@/domain/entities";
 import type { DomainIssue } from "@/domain/errors";
@@ -73,6 +74,66 @@ function ListToggles({ db, conceptId }: { db: LexiDatabase; conceptId: string })
         </li>
       ))}
     </ul>
+  );
+}
+
+type DuplicatesProps = {
+  db: LexiDatabase;
+  conceptId: string;
+  label: string;
+  onMerged?: (receipt: MergeReceipt) => void;
+};
+
+/** Other words with the same written form, each foldable into this one. Hidden when there are none. */
+function Duplicates({ db, conceptId, label, onMerged }: DuplicatesProps) {
+  const { data: matches = [] } = useLiveQuery((database) => findDuplicatesOf(database, conceptId), [conceptId]);
+  const [problem, setProblem] = useState("");
+  if (matches.length === 0) return null;
+
+  async function merge(otherId: string) {
+    const result = await mergeConcepts(db, conceptId, otherId);
+    if (!result.ok) {
+      setProblem(result.issues[0]?.message ?? "The words could not be merged.");
+      return;
+    }
+    setProblem("");
+    onMerged?.(result.value);
+  }
+
+  return (
+    <section className="flex flex-col gap-[var(--space-2)]">
+      <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Same word as</h3>
+      <p className="card-sub">
+        Merging moves the other word&apos;s languages, examples, links, lists and review progress here, then archives it.
+      </p>
+      <ul className="flex flex-col gap-[var(--space-2)]">
+        {matches.map(({ concept: other, forms }) => (
+          <li key={other.id} className="flex flex-wrap items-center gap-[var(--space-2)]">
+            <span className="flex min-w-0 flex-1 items-baseline gap-[var(--space-2)]">
+              {forms.map((form) => (
+                <span key={form.language} lang={LANGUAGE_TAG[form.language]} className={`cjk-${form.language} text-[length:var(--text-body)]`}>
+                  {form.writtenForm}
+                </span>
+              ))}
+              <span className="card-sub truncate">{other.label}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void merge(other.id)}
+              aria-label={`Merge ${other.label} into ${label}`}
+              className="pill h-8 text-[length:var(--text-caption)]"
+            >
+              Merge into this word
+            </button>
+          </li>
+        ))}
+      </ul>
+      {problem && (
+        <p role="alert" className="text-[length:var(--text-label)] text-danger">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -177,6 +238,8 @@ type ConceptPanelProps = {
   focusOnChange?: boolean;
   /** Called after the word is archived from the panel, so the screen can offer an undo. */
   onArchived?: (conceptId: string, label: string) => void;
+  /** Called after another word is merged into this one, so the screen can offer an undo. */
+  onMerged?: (receipt: MergeReceipt) => void;
 };
 
 /**
@@ -190,6 +253,7 @@ export function ConceptPanel({
   onSelect,
   focusOnChange = true,
   onArchived,
+  onMerged,
 }: ConceptPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { data: detail, loading } = useLiveQuery((database) => getConceptDetail(database, conceptId), [conceptId]);
@@ -456,6 +520,8 @@ export function ConceptPanel({
           ))}
         </ul>
       )}
+
+      <Duplicates db={db} conceptId={conceptId} label={concept.label} onMerged={onMerged} />
 
       <section className="flex flex-col gap-[var(--space-2)]">
         <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Lists</h3>
