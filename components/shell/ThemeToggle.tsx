@@ -40,8 +40,9 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label="Colour theme"
+      aria-orientation="vertical"
       onKeyDown={onKeyDown}
-      className="flex items-center gap-[var(--space-1)] rounded-[var(--radius-pill)] bg-[var(--color-surface-pill-muted)] p-[var(--space-1)]"
+      className="flex flex-col items-center gap-[var(--space-1)] rounded-[var(--radius-pill)] bg-[var(--color-surface-pill-muted)] p-[var(--space-1)]"
     >
       {(["light", "dark"] as const).map((option) => {
         const isActive = option === theme;
