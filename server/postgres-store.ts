@@ -94,5 +94,34 @@ export function postgresStore(pool: Pool): AccountStore {
       );
       return { ok: false, revision: Number(current.rows[0]?.revision ?? 0) };
     },
+
+    async hitRateLimit(bucket, windowSeconds, now) {
+      // One statement, so concurrent attempts cannot both read the old count.
+      // Inside SET, `a.` names the row as it was before this update.
+      const result = await pool.query<{ count: number; window_start: Date }>(
+        `INSERT INTO lexi.auth_attempts AS a (bucket, window_start, count) VALUES ($1, $2, 1)
+         ON CONFLICT (bucket) DO UPDATE SET
+           count = CASE WHEN a.window_start <= $2::timestamptz - make_interval(secs => $3::double precision)
+                        THEN 1 ELSE a.count + 1 END,
+           window_start = CASE WHEN a.window_start <= $2::timestamptz - make_interval(secs => $3::double precision)
+                               THEN $2::timestamptz ELSE a.window_start END
+         RETURNING count, window_start`,
+        [bucket, now, windowSeconds],
+      );
+      const row = result.rows[0]!;
+      // Keep the table small: about one attempt in a hundred clears windows over a day old.
+      // Not awaited: housekeeping must never delay or fail the log in it rides on.
+      if (Math.random() < 0.01) {
+        pool
+          .query(`DELETE FROM lexi.auth_attempts WHERE window_start < $1`, [new Date(now.getTime() - PRUNE_AFTER_MS)])
+          .catch((error: unknown) =>
+            console.error("Pruning auth_attempts failed:", error instanceof Error ? error.message : error),
+          );
+      }
+      return { count: row.count, resetAt: new Date(row.window_start.getTime() + windowSeconds * 1000) };
+    },
   };
 }
+
+/** Longer than any window in server/rate-limit.ts, so pruning never cuts one short. */
+const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;

@@ -6,6 +6,7 @@ export function memoryStore() {
   const accounts = new Map<string, StoredAccount>();
   const sessions = new Map<string, { accountId: string; expiresAt: Date }>();
   const snapshots = new Map<string, { revision: number; data: string }>();
+  const attempts = new Map<string, { windowStart: Date; count: number }>();
   const key = (hash: Buffer) => hash.toString("hex");
 
   const store: AccountStore = {
@@ -48,7 +49,18 @@ export function memoryStore() {
       snapshots.set(accountId, { revision: current + 1, data });
       return { ok: true, revision: current + 1 };
     },
+    async hitRateLimit(bucket, windowSeconds, now) {
+      const id = key(bucket);
+      const windowMs = windowSeconds * 1000;
+      const existing = attempts.get(id);
+      const entry =
+        existing && existing.windowStart.getTime() > now.getTime() - windowMs
+          ? { windowStart: existing.windowStart, count: existing.count + 1 }
+          : { windowStart: now, count: 1 };
+      attempts.set(id, entry);
+      return { count: entry.count, resetAt: new Date(entry.windowStart.getTime() + windowMs) };
+    },
   };
 
-  return { store, accounts, sessions, snapshots };
+  return { store, accounts, sessions, snapshots, attempts };
 }
