@@ -34,6 +34,14 @@ export const metadata: Metadata = {
   title: "LEXI",
   description: "Local-first multilingual vocabulary workspace for Chinese, Japanese, and Korean.",
   robots: { index: false, follow: false },
+  // iOS home screen: full-screen launch and the name under the icon. The
+  // default status bar style keeps content below the clock, so no safe-area
+  // padding is needed. The manifest itself comes from app/manifest.ts.
+  appleWebApp: {
+    capable: true,
+    title: "LEXI",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
