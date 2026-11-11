@@ -41,4 +41,13 @@ export interface AccountStore {
    * back with `ok: false`.
    */
   writeSnapshot(accountId: string, baseRevision: number, data: string): Promise<SnapshotWrite>;
+
+  /**
+   * Counts one attempt against `bucket` in a fixed window of `windowSeconds`,
+   * starting a new window when the old one has ended. Returns the count
+   * including this attempt and when the current window ends.
+   */
+  hitRateLimit(bucket: Buffer, windowSeconds: number, now: Date): Promise<RateLimitHit>;
 }
+
+export type RateLimitHit = { count: number; resetAt: Date };

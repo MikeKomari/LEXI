@@ -154,6 +154,8 @@ db-tunnel -d
 npm run db:migrate   # applies server/migrations/*.sql once each, using DIRECT_URL from .env.local
 ```
 
+Log in and sign-up check `lexi.auth_attempts` (migration `003_auth_attempts.sql`) on every request, so deploying that code before the migration has run makes them answer 503 until it does. The per-address limits read `x-real-ip` / `x-forwarded-for`; Vercel sets these, but a self-hosted container must sit behind a proxy that overwrites them.
+
 The pooler port must be reachable from Vercel, which has no fixed egress IP, so the database host's firewall has to allow it from anywhere (the pooler only accepts the app roles).
 
 `output: "standalone"` is deliberately **not** applied to Vercel builds. Vercel does its own output tracing, and enabling standalone output alongside it makes Next 16 fail during the post-build packaging step on Vercel's side even when the build itself succeeds. `next.config.ts` therefore enables standalone only when `DOCKER_BUILD=1`, which the Dockerfile sets for the container build.
