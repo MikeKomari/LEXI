@@ -50,6 +50,25 @@
     color: inherit;
   }
 
+  /*
+   * iOS Safari zooms the page whenever a focused field is set below 16px, and
+   * it does not zoom back out. Fields inherit the 14px body size, and many set
+   * 12-13px through text-[length:var(--text-*)] utilities, so on touch devices
+   * both the inherited size and those tokens resolve to 16px on the field
+   * itself. Larger sizes (the CJK capture box) are untouched. The viewport
+   * stays user-scalable on purpose: pinch zoom remains the reader's choice.
+   */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+      --text-body: 16px;
+      --text-label: 16px;
+      --text-caption: 16px;
+    }
+  }
+
   button {
     cursor: pointer;
   }
