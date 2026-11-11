@@ -8,14 +8,25 @@ type Theme = "light" | "dark";
 
 const STORAGE_KEY = "lexi-theme";
 
-export function ThemeToggle() {
+/*
+ * The rail shows this vertically from md up; phones, which have no rail, show
+ * it horizontally in the header. Both copies mirror the <html> data-theme
+ * attribute, so a choice made in one is reflected in the other.
+ */
+export function ThemeToggle({ orientation = "vertical" }: { orientation?: "vertical" | "horizontal" }) {
   const [theme, setTheme] = useState<Theme>("light");
   const layoutId = useId();
 
   // The bootstrap script in the root layout has already applied the stored
-  // choice or the system preference, so mirror that instead of guessing.
+  // choice or the system preference, so mirror that instead of guessing, and
+  // keep mirroring it when the other copy of the switch changes it.
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    const root = document.documentElement;
+    const sync = () => setTheme(root.dataset.theme === "dark" ? "dark" : "light");
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
   }, []);
 
   function choose(next: Theme) {
@@ -40,9 +51,9 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label="Colour theme"
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       onKeyDown={onKeyDown}
-      className="flex flex-col items-center gap-[var(--space-1)] rounded-[var(--radius-pill)] bg-[var(--color-surface-pill-muted)] p-[var(--space-1)]"
+      className={`flex ${orientation === "vertical" ? "flex-col" : "flex-row"} items-center gap-[var(--space-1)] rounded-[var(--radius-pill)] bg-[var(--color-surface-pill-muted)] p-[var(--space-1)]`}
     >
       {(["light", "dark"] as const).map((option) => {
         const isActive = option === theme;

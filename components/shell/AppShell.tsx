@@ -8,6 +8,7 @@ import { LexiMark } from "../brand/LexiMark";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { IconRail } from "./IconRail";
+import { ThemeToggle } from "./ThemeToggle";
 import { PillNav } from "./PillNav";
 import { useLiveQuery } from "../useLiveQuery";
 import { reviewOverviewStats } from "@/application/review";
@@ -69,6 +70,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="ml-auto flex items-center gap-[var(--space-2)]">
+              {/* The rail holds the theme switch from md up; phones have no rail. */}
+              <div className="md:hidden">
+                <ThemeToggle orientation="horizontal" />
+              </div>
               <IconButton
                 icon="search"
                 label="Search vocabulary"
