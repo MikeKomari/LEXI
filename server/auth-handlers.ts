@@ -3,6 +3,14 @@ import { parseCredentials } from "@/domain/account";
 import { crossOriginResponse, errorResponse, isSameOrigin, json, readJsonBody } from "./http";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password";
 import {
+  LOGIN_PER_ADDRESS,
+  LOGIN_PER_USERNAME,
+  REGISTER_PER_ADDRESS,
+  clientAddress,
+  overLimit,
+  tooManyAttempts,
+} from "./rate-limit";
+import {
   clearedSessionCookie,
   createSessionToken,
   hashSessionToken,
@@ -54,6 +62,9 @@ export async function currentAccount(request: Request, deps: AuthDeps): Promise<
 
 export async function handleRegister(request: Request, deps: AuthDeps): Promise<Response> {
   if (!isSameOrigin(request)) return crossOriginResponse();
+  // Before hashing, so a flood of sign-ups costs no scrypt work and cannot fill the database.
+  const wait = await overLimit(deps.store, REGISTER_PER_ADDRESS, clientAddress(request), clock(deps));
+  if (wait !== undefined) return tooManyAttempts(wait);
   const body = await readJsonBody(request);
   const credentials = parseCredentials(body);
   if (!credentials.ok) {
@@ -73,12 +84,19 @@ export async function handleRegister(request: Request, deps: AuthDeps): Promise<
 
 export async function handleLogin(request: Request, deps: AuthDeps): Promise<Response> {
   if (!isSameOrigin(request)) return crossOriginResponse();
+  const now = clock(deps);
+  const addressWait = await overLimit(deps.store, LOGIN_PER_ADDRESS, clientAddress(request), now);
+  if (addressWait !== undefined) return tooManyAttempts(addressWait);
+
   const credentials = parseCredentials(await readJsonBody(request));
   const wrong = () => errorResponse(401, "invalid-credentials", "Wrong username or password.");
   // A malformed username or password cannot match any account, so it gets the same answer.
   if (!credentials.ok) return wrong();
 
   const { username, password } = credentials.value;
+  // Counted whether or not the account exists, before any hashing, so the answer and its timing stay the same.
+  const usernameWait = await overLimit(deps.store, LOGIN_PER_USERNAME, username, now);
+  if (usernameWait !== undefined) return tooManyAttempts(usernameWait);
   const stored = await deps.store.findAccount(username);
   const matches = stored
     ? await verifyPassword(password, stored.passwordHash)
