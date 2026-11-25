@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import { createList } from "@/application/lists";
 import { ListsScreen } from "@/components/lists/ListsScreen";
@@ -153,6 +153,7 @@ describe("the lists screen", () => {
     const user = userEvent.setup();
     renderScreen();
 
+    await user.click(await screen.findByRole("button", { name: "Add an HSK 3.0 level" }));
     const levels = await screen.findByRole("list", { name: "HSK 3.0 levels" });
     expect(within(levels).getAllByRole("listitem")).toHaveLength(7);
     await user.click(within(levels).getByRole("button", { name: "Add HSK 3.0 Level 1" }));
@@ -164,5 +165,23 @@ describe("the lists screen", () => {
     await user.click(within(status.closest("[role=status]") as HTMLElement).getByRole("button", { name: "Undo" }));
     await within(levels).findByRole("button", { name: "Add HSK 3.0 Level 1" });
     await screen.findByText(/No lists yet/);
+  });
+
+  it("keeps the HSK levels folded away, and loads nothing about them until asked", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const user = userEvent.setup();
+      renderScreen();
+      const toggle = await screen.findByRole("button", { name: "Add an HSK 3.0 level" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("list", { name: "HSK 3.0 levels" })).toBeNull();
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("/packs/"))).toBe(false);
+
+      await user.click(toggle);
+      await screen.findByRole("list", { name: "HSK 3.0 levels" });
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("/packs/hsk3/index.json"))).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
