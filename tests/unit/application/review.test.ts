@@ -49,7 +49,8 @@ describe("deterministic review scheduler policy", () => {
     expect(updated.repetitions).toBe(0);
     expect(updated.lapses).toBe(1);
     expect(updated.mastery).toBe(40);
-    expect(updated.interval).toBe(1);
+    // A miss keeps a quarter of the old gap: round(10 × 0.25) = 3 days.
+    expect(updated.interval).toBe(3);
   });
 
   it("advances faster on easy rating", () => {

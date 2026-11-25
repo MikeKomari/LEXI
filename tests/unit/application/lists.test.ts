@@ -2,18 +2,22 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LexiDatabase } from "@/application/repositories";
 import {
   addToList,
+  appendToList,
   archiveList,
   createList,
   getListDetail,
   listConceptIds,
   listLists,
   listsForConcept,
+  matchPastedWords,
   moveInList,
   removeFromList,
+  removeManyFromList,
   restoreList,
   updateList,
 } from "@/application/lists";
 import { exportBackup, restoreBackup } from "@/application/backup";
+import { conceptIdsWithTag } from "@/application/vocabulary";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
 const AT = "2026-10-21T09:00:00.000Z";
@@ -131,5 +135,54 @@ describe("lists", () => {
     const backup = await exportBackup(db);
     await restoreBackup(db, backup, "replace");
     expect(await listConceptIds(db, list.id)).toEqual(["cpt_c", "cpt_a"]);
+  });
+
+  it("matches a pasted word list against written forms, ignoring readings and meanings", async () => {
+    const list = await newList("HSK 1");
+    await addToList(db, list.id, ["cpt_b"]);
+    const match = await matchPastedWords(db, list.id, "1. 茶 chá tea\n2. 水 shuǐ water\n3. 咖啡 kāfēi coffee\n茶");
+    expect(match.conceptIds).toEqual(["cpt_a", "cpt_b"]);
+    expect(match.alreadyInList).toBe(1);
+    expect(match.missing).toEqual(["咖啡"]);
+  });
+
+  it("matches exactly, so a longer word does not pull in a shorter one", async () => {
+    const list = await newList();
+    const match = await matchPastedWords(db, list.id, "茶水 饭店");
+    expect(match.conceptIds).toEqual([]);
+    expect(match.missing).toEqual(["茶水", "饭店"]);
+  });
+
+  it("skips archived words and words whose entry is archived", async () => {
+    const list = await newList();
+    await db.run(async (stores) => {
+      await stores.concepts.archive("cpt_a", AT);
+      await stores.languageEntries.archive("ent_cpt_b", AT);
+    });
+    const match = await matchPastedWords(db, list.id, "茶 水 饭");
+    expect(match.conceptIds).toEqual(["cpt_c"]);
+    expect(match.missing).toEqual(["茶", "水"]);
+  });
+
+  it("takes back exactly the words a paste added", async () => {
+    const list = await newList();
+    await addToList(db, list.id, ["cpt_a"]);
+    const match = await matchPastedWords(db, list.id, "茶 水 饭");
+    const added = await appendToList(db, list.id, match.conceptIds);
+    expect(added).toEqual(["cpt_b", "cpt_c"]);
+    await removeManyFromList(db, list.id, added);
+    expect(await listConceptIds(db, list.id)).toEqual(["cpt_a"]);
+  });
+
+  it("finds the live words carrying a tag, for reviewing one tag", async () => {
+    await db.run(async (stores) => {
+      for (const id of ["cpt_a", "cpt_c"]) {
+        const concept = await stores.concepts.find(id);
+        await stores.concepts.put({ ...concept!, tags: ["hsk4"] });
+      }
+      await stores.concepts.archive("cpt_c", AT);
+    });
+    expect(await conceptIdsWithTag(db, "hsk4")).toEqual(["cpt_a"]);
+    expect(await conceptIdsWithTag(db, "hsk5")).toEqual([]);
   });
 });

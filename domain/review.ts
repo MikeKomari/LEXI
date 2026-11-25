@@ -192,45 +192,95 @@ export function assertLanguageIsolation(
 
 export type ReviewRating = "again" | "hard" | "good" | "easy";
 
+/**
+ * The interval policy, in days. Every constant the scheduler uses lives here
+ * so the rules can be read, tested and tuned in one place (TSD section 4.5).
+ */
+export const SCHEDULER_POLICY = {
+  /** No card waits longer than this between reviews. */
+  maxIntervalDays: 365,
+  /** Share of the old gap a card keeps after "again", so one slip does not erase months. */
+  lapseKeep: 0.25,
+  /** How much "good" multiplies the gap for a card you have never forgotten. */
+  baseGrowth: 2,
+  /** Each lapse slows that growth by this much, so words you keep forgetting come back sooner. */
+  growthPenaltyPerLapse: 0.15,
+  /** Growth never drops below this, however often a card is forgotten. */
+  minGrowth: 1.3,
+  /** "hard" grows the gap by this factor, and always by at least one day. */
+  hardGrowth: 1.2,
+  /** "easy" grows the gap by this much more than "good" would. */
+  easyBonus: 1.25,
+  /** First gaps for a card that has no gap yet. */
+  firstGood: 1,
+  secondGood: 3,
+  firstEasy: 3,
+} as const;
+
+/** The "good" multiplier for a card, slower the more often it has been forgotten. */
+export function growthFor(lapses: number): number {
+  const policy = SCHEDULER_POLICY;
+  return Math.max(policy.minGrowth, policy.baseGrowth - policy.growthPenaltyPerLapse * lapses);
+}
+
+function capped(days: number): number {
+  return Math.min(SCHEDULER_POLICY.maxIntervalDays, Math.max(1, days));
+}
+
 export function scheduleReview(
   previous: ReviewState,
   rating: ReviewRating,
   reviewedAt: IsoTimestamp,
 ): ReviewState {
+  const policy = SCHEDULER_POLICY;
   const atDate = new Date(reviewedAt);
   let status: ReviewStatus = previous.status;
   let interval = previous.interval;
   let repetitions = previous.repetitions;
   let lapses = previous.lapses;
   let mastery = previous.mastery;
+  // Growth is set by the lapses before this review, so a miss slows the next climb, not this drop.
+  const growth = growthFor(previous.lapses);
 
   switch (rating) {
     case "again": {
       status = "relearning";
       lapses += 1;
       repetitions = 0;
-      interval = 1;
+      interval = capped(Math.round(previous.interval * policy.lapseKeep));
       mastery = Math.max(0, mastery - 20);
       break;
     }
     case "hard": {
       status = previous.status === "new" ? "learning" : previous.status;
       repetitions += 1;
-      interval = Math.max(1, Math.round((interval || 1) * 1.2));
+      // At least one day more than before, so a run of "hard" still moves forward.
+      interval =
+        previous.interval === 0
+          ? 1
+          : capped(Math.max(previous.interval + 1, Math.round(previous.interval * policy.hardGrowth)));
       mastery = Math.min(100, mastery + 10);
       break;
     }
     case "good": {
       repetitions += 1;
       status = repetitions >= 3 ? "review" : "learning";
-      interval = interval === 0 ? 1 : interval === 1 ? 3 : Math.round(interval * 2);
+      interval =
+        previous.interval === 0
+          ? policy.firstGood
+          : previous.interval === 1
+            ? policy.secondGood
+            : capped(Math.max(previous.interval + 1, Math.round(previous.interval * growth)));
       mastery = Math.min(100, mastery + 20);
       break;
     }
     case "easy": {
       repetitions += 1;
       status = repetitions >= 2 ? "review" : "familiar";
-      interval = interval === 0 ? 3 : Math.round(interval * 2.5);
+      interval =
+        previous.interval === 0
+          ? policy.firstEasy
+          : capped(Math.max(previous.interval + 2, Math.round(previous.interval * growth * policy.easyBonus)));
       mastery = Math.min(100, mastery + 30);
       break;
     }
@@ -240,7 +290,7 @@ export function scheduleReview(
     status = "mastered";
   }
 
-  const nextDue = new Date(atDate.getTime() + Math.max(1, interval) * 24 * 60 * 60 * 1000).toISOString();
+  const nextDue = new Date(atDate.getTime() + interval * 24 * 60 * 60 * 1000).toISOString();
 
   return {
     ...previous,

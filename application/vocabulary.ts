@@ -178,6 +178,12 @@ export async function collectTags(db: LexiDatabase): Promise<string[]> {
   return [...tags].sort();
 }
 
+/** Ids of the live words carrying a tag. The review queue uses this to study one tag. */
+export async function conceptIdsWithTag(db: LexiDatabase, tag: string): Promise<EntityId[]> {
+  const concepts = await db.read((stores) => stores.concepts.all());
+  return concepts.filter((concept) => concept.tags.includes(tag)).map((concept) => concept.id);
+}
+
 export async function getConceptDetail(
   db: LexiDatabase,
   conceptId: EntityId,

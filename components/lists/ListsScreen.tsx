@@ -12,8 +12,11 @@ import {
   archiveList,
   createList,
   getListDetail,
+  appendToList,
   listLists,
+  matchPastedWords,
   moveInList,
+  removeManyFromList,
   removeFromList,
   restoreList,
   updateList,
@@ -103,6 +106,112 @@ function ListPicker({
         );
       })}
     </ul>
+  );
+}
+
+const MISSING_SHOWN = 30;
+
+type PasteOutcome = { added: string[]; alreadyInList: number; missing: string[] };
+
+/**
+ * Adds every word of a pasted word list (HSK, JLPT, a textbook glossary) that
+ * is already in the vocabulary. Readings and meanings in the paste are
+ * ignored, and one Undo takes back exactly the words it added.
+ */
+function PasteWords({ db, listId }: { db: LexiDatabase; listId: string }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<PasteOutcome | null>(null);
+
+  useEffect(() => {
+    setOpen(false);
+    setText("");
+    setOutcome(null);
+  }, [listId]);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      const match = await matchPastedWords(db, listId, text);
+      const added = await appendToList(db, listId, match.conceptIds);
+      setOutcome({ added, alreadyInList: match.alreadyInList, missing: match.missing });
+      setText("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="pill pill-muted h-8 self-start text-[length:var(--text-caption)]">
+        <Icon name="plus" size={16} />
+        Paste a word list
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-[var(--space-2)]">
+      <label className="card-sub" htmlFor="list-paste">
+        Paste a word list, such as HSK 4. Words already in your vocabulary are added; pinyin, meanings and numbers are ignored.
+      </label>
+      <textarea
+        id="list-paste"
+        rows={5}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder={"爱情 àiqíng love\n安排 ānpái arrange\n…"}
+        className="w-full rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)]"
+      />
+      <div className="flex gap-[var(--space-2)]">
+        <button type="submit" disabled={busy || !text.trim()} className="pill pill-action h-8 disabled:opacity-50">
+          Add matching words
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setOutcome(null);
+          }}
+          className="pill pill-muted h-8"
+        >
+          Close
+        </button>
+      </div>
+      {outcome && (
+        <div role="status" className="card-sub flex flex-col gap-[var(--space-1)]">
+          <p className="flex flex-wrap items-center gap-[var(--space-2)]">
+            Added {outcome.added.length} {outcome.added.length === 1 ? "word" : "words"}
+            {outcome.alreadyInList > 0 ? `, ${outcome.alreadyInList} already in the list` : ""}.
+            {outcome.added.length > 0 && (
+              <button
+                type="button"
+                className="underline"
+                onClick={() => {
+                  void removeManyFromList(db, listId, outcome.added);
+                  setOutcome(null);
+                }}
+              >
+                Undo
+              </button>
+            )}
+          </p>
+          {outcome.missing.length > 0 && (
+            <p>
+              {outcome.missing.length} not in your vocabulary yet:{" "}
+              <span lang="zh-Hans" className="cjk">
+                {outcome.missing.slice(0, MISSING_SHOWN).join("、")}
+                {outcome.missing.length > MISSING_SHOWN ? "…" : ""}
+              </span>{" "}
+              Capture them in the Inbox to add them.
+            </p>
+          )}
+        </div>
+      )}
+    </form>
   );
 }
 
@@ -262,11 +371,12 @@ function ListDetailCard({
         {debounced.trim() && suggestions.length === 0 && (
           <p className="card-sub">No other words match.</p>
         )}
+        <PasteWords db={db} listId={listId} />
       </div>
 
       {detail.members.length === 0 ? (
         <p className="card-sub">
-          This list is empty. Search above, or add a word from its panel on the Vocabulary screen.
+          This list is empty. Search or paste a word list above, or add a word from its panel on the Vocabulary screen.
         </p>
       ) : (
         <ol className="flex flex-col gap-[var(--space-2)]">
