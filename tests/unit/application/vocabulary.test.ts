@@ -196,15 +196,19 @@ describe("editing a concept", () => {
     const rows = await listVocabulary(db);
     const concept = rows.find((row) => row.concept.label === "air conditioner")!.concept;
 
-    const result = await updateConcept(db, concept.id, {
-      label: "aircon",
-      tags: ["home", "home", " appliances "],
-    });
+    // A fixed clock a minute after the seed, so the timestamp check never races the real clock.
+    const later = new Date(new Date(concept.updatedAt).getTime() + 60_000);
+    const result = await updateConcept(
+      db,
+      concept.id,
+      { label: "aircon", tags: ["home", "home", " appliances "] },
+      { clock: () => later },
+    );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.label).toBe("aircon");
     expect(result.value.tags).toEqual(["home", "appliances"]);
-    expect(result.value.updatedAt).not.toBe(concept.updatedAt);
+    expect(result.value.updatedAt).toBe(later.toISOString());
   });
 
   it("rejects an empty label and leaves the record alone", async () => {
