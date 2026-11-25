@@ -271,4 +271,21 @@ describe("the inbox screen", () => {
     expect(boxes[119]!.checked).toBe(false);
     expect(screen.getAllByText("HSK 3.0 Level 4").length).toBeGreaterThan(0);
   });
+
+  it("imports a word list into a new list from the Inbox", async () => {
+    const user = userEvent.setup();
+    renderInbox();
+    await waitForEmptyInbox();
+
+    await user.click(screen.getByRole("button", { name: "Import a word list" }));
+    await user.type(screen.getByLabelText("New list name"), "HSK 3.0 Level 4");
+    await user.click(screen.getByLabelText(/Any layout works/));
+    await user.paste("1. 爱情 àiqíng love\n2. 安排 ānpái arrange");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+
+    const status = await screen.findByText(/Imported into HSK 3.0 Level 4 \(new list\)/);
+    expect(status.closest("[role=status]")?.textContent).toMatch(/2 new words are waiting below/);
+    await screen.findByRole("checkbox", { name: "Select 爱情" });
+    expect(screen.getByRole("link", { name: "Open the list" }).getAttribute("href")).toMatch(/^\/lists\?list=/);
+  });
 });

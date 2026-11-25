@@ -487,14 +487,21 @@ export function ListsScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [archived, setArchived] = useState<List | null>(null);
 
-  // Keep a live list selected.
+  // A link such as /lists?list=lst_… opens that list.
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("list");
+    if (requested) setSelectedId(requested);
+  }, []);
+
+  // Keep a live list selected. Wait for the first load, so a list asked for by link is not dropped.
+  useEffect(() => {
+    if (loading) return;
     if (lists.length === 0) {
       if (selectedId !== null) setSelectedId(null);
       return;
     }
     if (!lists.some((summary) => summary.list.id === selectedId)) setSelectedId(lists[0]!.list.id);
-  }, [lists, selectedId]);
+  }, [lists, loading, selectedId]);
 
   return (
     <>

@@ -6,6 +6,7 @@ import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { CaptureRow } from "./CaptureRow";
+import { ImportWordList } from "./ImportWordList";
 import { useCaptureInbox } from "./useCaptureInbox";
 import { useLiveQuery } from "../useLiveQuery";
 import { listLists } from "@/application/lists";
@@ -56,6 +57,7 @@ function describeSkipped(skipped: readonly SkippedCapture[]): string {
 
 export function InboxScreen() {
   const inbox = useCaptureInbox();
+  const [importing, setImporting] = useState(false);
   const { data: lists = [] } = useLiveQuery((database) => listLists(database), []);
   const listNames = useMemo(() => new Map(lists.map(({ list }) => [list.id, list.name])), [lists]);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -168,10 +170,22 @@ export function InboxScreen() {
 
   return (
     <>
-      <h1 className="page-title">Inbox</h1>
-      <p className="card-sub">
-        Capture Chinese words as they come up, then enrich a batch somewhere else.
-      </p>
+      <div className="flex flex-col gap-[var(--space-2)] md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="page-title">Inbox</h1>
+          <p className="card-sub">
+            Capture Chinese words as they come up, then enrich a batch somewhere else.
+          </p>
+        </div>
+        {!importing && (
+          <button type="button" onClick={() => setImporting(true)} className="pill pill-action h-9 self-start md:self-auto">
+            <Icon name="lists" size={16} />
+            Import a word list
+          </button>
+        )}
+      </div>
+
+      {importing && inbox.db && <ImportWordList db={inbox.db} onClose={() => setImporting(false)} />}
 
       {inbox.dbError && (
         <p className="rounded-[var(--radius-inner)] bg-[var(--color-icon-tile-warm)] p-[var(--space-3)] text-[length:var(--text-label)]">

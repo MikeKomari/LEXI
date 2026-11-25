@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LexiDatabase } from "@/application/repositories";
-import { archiveList, createList, listConceptIds, matchPastedWords, sendMissingToInbox } from "@/application/lists";
+import {
+  archiveList,
+  createList,
+  importWordList,
+  listConceptIds,
+  listLists,
+  matchPastedWords,
+  sendMissingToInbox,
+} from "@/application/lists";
 import { applyEnrichment } from "@/application/enrichment";
 import { createCaptureItem } from "@/application/capture";
 import { exportBackup, restoreBackup } from "@/application/backup";
@@ -170,5 +178,62 @@ describe("backup", () => {
     await restoreBackup(db, reparsed.value, "replace");
 
     expect((await captures())[0]?.listIds).toEqual([list.id]);
+  });
+});
+
+describe("importing a word list in one step", () => {
+  const PASTE = "1. 茶 chá tea\n2. 爱情 àiqíng love\n3. 安排 ānpái arrange\n4. たべる";
+
+  it("creates the list, adds known words, and sends the rest to the Inbox", async () => {
+    const result = await importWordList(db, { newListName: " HSK 3.0 Level 4 " }, PASTE, { clock, idSource });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.list.name).toBe("HSK 3.0 Level 4");
+    expect(result.value.listCreated).toBe(true);
+    expect(result.value.added).toEqual(["cpt_tea"]);
+    expect(result.value.inbox).toMatchObject({ created: 2, linked: 0, notChinese: ["たべる"] });
+
+    expect(await listConceptIds(db, result.value.list.id)).toEqual(["cpt_tea"]);
+    expect((await captures()).map((item) => [item.sourceText, item.listIds])).toEqual([
+      ["爱情", [result.value.list.id]],
+      ["安排", [result.value.list.id]],
+    ]);
+  });
+
+  it("changes nothing when the same paste is imported into the same list again", async () => {
+    const first = await importWordList(db, { newListName: "HSK 3.0 Level 4" }, PASTE, { clock, idSource });
+    if (!first.ok) throw new Error("first import failed");
+    const again = await importWordList(db, { listId: first.value.list.id }, PASTE, { clock, idSource });
+    expect(again.ok && again.value).toMatchObject({ added: [], alreadyInList: 1, inbox: { created: 0, linked: 0 } });
+    expect(await captures()).toHaveLength(2);
+  });
+
+  it("refuses a new list whose name is taken, and writes nothing", async () => {
+    await newList("HSK 3.0 Level 4");
+    const result = await importWordList(db, { newListName: "hsk 3.0 level 4" }, PASTE, { clock, idSource });
+    expect(result.ok).toBe(false);
+    expect(await captures()).toHaveLength(0);
+    expect(await listLists(db)).toHaveLength(1);
+  });
+
+  it("refuses a paste with no Chinese, Japanese or Korean words", async () => {
+    const result = await importWordList(db, { newListName: "Empty" }, "1. love 2. arrange", { clock, idSource });
+    expect(result.ok).toBe(false);
+    expect(await listLists(db)).toHaveLength(0);
+  });
+
+  it("refuses an archived list", async () => {
+    const list = await newList();
+    await archiveList(db, list.id, { clock });
+    const result = await importWordList(db, { listId: list.id }, PASTE, { clock, idSource });
+    expect(result.ok).toBe(false);
+    expect(await captures()).toHaveLength(0);
+  });
+
+  it("enriching the imported words completes the list", async () => {
+    const result = await importWordList(db, { newListName: "HSK 3.0 Level 4" }, PASTE, { clock, idSource });
+    if (!result.ok) throw new Error("import failed");
+    await enrich(await captures());
+    expect(await listConceptIds(db, result.value.list.id)).toHaveLength(3);
   });
 });

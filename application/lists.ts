@@ -209,19 +209,21 @@ export async function appendToList(
   listId: EntityId,
   conceptIds: readonly EntityId[],
 ): Promise<EntityId[]> {
-  return db.run(async (stores) => {
-    const existing = await stores.listMemberships.forList(listId);
-    const present = new Set(existing.map((membership) => membership.targetId));
-    let position = existing.reduce((max, membership) => Math.max(max, membership.position + 1), 0);
-    const added: ListMembership[] = [];
-    for (const conceptId of conceptIds) {
-      if (present.has(conceptId)) continue;
-      present.add(conceptId);
-      added.push({ listId, targetId: conceptId, targetType: "concept", position: position++ });
-    }
-    await stores.listMemberships.putMany(added);
-    return added.map((membership) => membership.targetId);
-  });
+  return db.run((stores) => appendInStores(stores, listId, conceptIds));
+}
+
+async function appendInStores(stores: LexiStores, listId: EntityId, conceptIds: readonly EntityId[]): Promise<EntityId[]> {
+  const existing = await stores.listMemberships.forList(listId);
+  const present = new Set(existing.map((membership) => membership.targetId));
+  let position = existing.reduce((max, membership) => Math.max(max, membership.position + 1), 0);
+  const added: ListMembership[] = [];
+  for (const conceptId of conceptIds) {
+    if (present.has(conceptId)) continue;
+    present.add(conceptId);
+    added.push({ listId, targetId: conceptId, targetType: "concept", position: position++ });
+  }
+  await stores.listMemberships.putMany(added);
+  return added.map((membership) => membership.targetId);
 }
 
 export type PasteMatch = {
@@ -239,7 +241,11 @@ export type PasteMatch = {
  */
 export async function matchPastedWords(db: LexiDatabase, listId: EntityId, text: string): Promise<PasteMatch> {
   const tokens = splitPastedWords(text);
-  return db.read(async (stores) => {
+  return db.read((stores) => matchInStores(stores, listId, tokens));
+}
+
+async function matchInStores(stores: LexiStores, listId: EntityId, tokens: readonly string[]): Promise<PasteMatch> {
+  {
     const [concepts, entries, memberships] = await Promise.all([
       stores.concepts.all(),
       stores.languageEntries.all(),
@@ -265,7 +271,7 @@ export async function matchPastedWords(db: LexiDatabase, listId: EntityId, text:
     }
     const conceptIds = [...found];
     return { conceptIds, alreadyInList: conceptIds.filter((id) => inList.has(id)).length, missing };
-  });
+  }
 }
 
 export type InboxSend = {
@@ -293,14 +299,25 @@ export async function sendMissingToInbox(
   options: { clock?: Clock; idSource?: IdSource } = {},
 ): Promise<DomainResult<InboxSend>> {
   const at = nowIso(options.clock);
-  const notChinese = words.filter((word) => !isChineseWord(word));
-  const chinese = words.filter(isChineseWord);
-
   return db.run(async (stores) => {
     const list = await stores.lists.find(listId);
     if (!list || list.archivedAt !== undefined) {
       return fail<InboxSend>([issue("LEXI-DB-001", `lists.${listId}`, `No live list with id "${listId}".`)]);
     }
+    return sendInStores(stores, listId, words, at, options.idSource);
+  });
+}
+
+async function sendInStores(
+  stores: LexiStores,
+  listId: EntityId,
+  words: readonly string[],
+  at: string,
+  idSource?: IdSource,
+): Promise<DomainResult<InboxSend>> {
+  const notChinese = words.filter((word) => !isChineseWord(word));
+  const chinese = words.filter(isChineseWord);
+  {
     const [captures, entries] = await Promise.all([
       stores.captureItems.all({ includeArchived: true }),
       stores.languageEntries.all(),
@@ -313,7 +330,7 @@ export async function sendMissingToInbox(
 
     const created = [];
     for (const draft of fresh) {
-      const built = buildCaptureItem(draft, at, options.idSource);
+      const built = buildCaptureItem(draft, at, idSource);
       if (!built.ok) return built;
       created.push(built.value);
     }
@@ -338,6 +355,94 @@ export async function sendMissingToInbox(
 
     await stores.captureItems.putMany([...created, ...linked]);
     return ok({ created: created.length, linked: linked.length, skipped: counts, notChinese });
+  }
+}
+
+export type WordListTarget = { listId: EntityId } | { newListName: string };
+
+export type WordListImport = {
+  list: List;
+  /** Whether the list was made by this import. */
+  listCreated: boolean;
+  /** Words already in the vocabulary, newly added to the list. */
+  added: EntityId[];
+  alreadyInList: number;
+  /** Words with no match, now waiting in the Inbox (TSD D-035). */
+  inbox: InboxSend;
+};
+
+/**
+ * The whole import in one transaction: make or find the list, add the words
+ * you already have, and send the rest to the Inbox to join the list once
+ * enriched. It either all lands or none of it does, and repeating it changes
+ * nothing, since words already listed or waiting are left alone.
+ */
+export async function importWordList(
+  db: LexiDatabase,
+  target: WordListTarget,
+  text: string,
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<DomainResult<WordListImport>> {
+  const at = nowIso(options.clock);
+  const tokens = splitPastedWords(text);
+  if (!tokens.some(isCjkWord)) {
+    return fail([issue("LEXI-JSON-001", "wordList.text", "Paste some Chinese words first.")]);
+  }
+
+  let draftList: List | undefined;
+  if ("newListName" in target) {
+    const name = target.newListName.trim();
+    const parsed = validate(
+      listSchema,
+      { id: createId("list", options.idSource), name, description: "", createdAt: at, updatedAt: at },
+      "LEXI-JSON-001",
+      "list",
+    );
+    if (!parsed.ok) return fail([issue("LEXI-JSON-001", "list.name", "Give the list a name.")]);
+    draftList = parsed.value;
+  }
+
+  try {
+    return await importInto(db, draftList, target, tokens, at, options.idSource);
+  } catch (cause) {
+    // Thrown from inside the transaction, which has rolled everything back.
+    return fail([issue("LEXI-DB-001", "wordList", cause instanceof Error ? cause.message : "The import failed.")]);
+  }
+}
+
+function importInto(
+  db: LexiDatabase,
+  draftList: List | undefined,
+  target: WordListTarget,
+  tokens: readonly string[],
+  at: string,
+  idSource?: IdSource,
+): Promise<DomainResult<WordListImport>> {
+  return db.run(async (stores) => {
+    let list: List | undefined;
+    if (draftList) {
+      if (await nameTaken(stores, draftList.name)) {
+        return fail<WordListImport>([
+          issue("LEXI-JSON-001", "list.name", `You already have a list called "${draftList.name}". Pick it instead.`),
+        ]);
+      }
+      await stores.lists.put(draftList);
+      list = draftList;
+    } else if ("listId" in target) {
+      list = await stores.lists.find(target.listId);
+      if (!list || list.archivedAt !== undefined) {
+        return fail<WordListImport>([issue("LEXI-DB-001", `lists.${target.listId}`, "That list no longer exists.")]);
+      }
+    }
+    if (!list) return fail<WordListImport>([issue("LEXI-DB-001", "lists", "No list chosen.")]);
+
+    const match = await matchInStores(stores, list.id, tokens);
+    const added = await appendInStores(stores, list.id, match.conceptIds);
+    const inbox = await sendInStores(stores, list.id, match.missing, at, idSource);
+    // A failure here aborts the transaction, so the list and additions above are rolled back too.
+    if (!inbox.ok) throw new Error(inbox.issues.map((entry) => entry.message).join(" "));
+
+    return ok({ list, listCreated: !!draftList, added, alreadyInList: match.alreadyInList, inbox: inbox.value });
   });
 }
 
