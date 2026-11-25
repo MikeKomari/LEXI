@@ -9,6 +9,7 @@ import {
   type Concept,
   type Example,
   type LanguageEntry,
+  type ListMembership,
   type Relationship,
   type ReviewState,
 } from "@/domain/entities";
@@ -152,6 +153,8 @@ export type EnrichmentApplied = {
   relationships: number;
   reviewStates: number;
   capturesConverted: number;
+  /** Words added to the lists their captures named (TSD D-035). */
+  listMemberships: number;
 };
 
 export async function applyEnrichment(
@@ -214,6 +217,8 @@ export async function applyEnrichment(
     const newRelationships: Relationship[] = [];
     const newStates: ReviewState[] = [];
     const convertedCaptures: CaptureItem[] = [];
+    // Concepts to add to the lists their captures named, in batch order.
+    const listJoins: { conceptId: string; listIds: readonly string[] }[] = [];
     const issues: DomainIssue[] = [];
 
     function createConcept(label: string, tags: readonly string[], notes: string, path: string): Concept | undefined {
@@ -409,6 +414,9 @@ export async function applyEnrichment(
         status: "converted",
         updatedAt: at,
       });
+      if (capture.listIds && capture.listIds.length > 0) {
+        listJoins.push({ conceptId: concept.id, listIds: capture.listIds });
+      }
     }
 
     if (issues.length > 0) {
@@ -422,6 +430,25 @@ export async function applyEnrichment(
     await stores.reviewStates.putMany(newStates);
     await stores.captureItems.putMany(convertedCaptures);
 
+    // Archived or deleted lists are skipped; a word already in a list keeps its place.
+    let listMemberships = 0;
+    const listIds = [...new Set(listJoins.flatMap((join) => join.listIds))];
+    for (const listId of listIds) {
+      const list = await stores.lists.find(listId);
+      if (!list || list.archivedAt !== undefined) continue;
+      const existing = await stores.listMemberships.forList(listId);
+      const present = new Set(existing.map((membership) => membership.targetId));
+      let position = existing.reduce((max, membership) => Math.max(max, membership.position + 1), 0);
+      const added: ListMembership[] = [];
+      for (const join of listJoins) {
+        if (!join.listIds.includes(listId) || present.has(join.conceptId)) continue;
+        present.add(join.conceptId);
+        added.push({ listId, targetId: join.conceptId, targetType: "concept", position: position++ });
+      }
+      await stores.listMemberships.putMany(added);
+      listMemberships += added.length;
+    }
+
     return ok({
       concepts: newConcepts.length,
       entries: newEntries.length,
@@ -429,6 +456,7 @@ export async function applyEnrichment(
       relationships: newRelationships.length,
       reviewStates: newStates.length,
       capturesConverted: convertedCaptures.length,
+      listMemberships,
     });
   });
 }

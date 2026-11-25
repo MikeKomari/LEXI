@@ -16,9 +16,11 @@ export type CaptureDraft = {
   sourceText: string;
   notes?: string;
   tags?: readonly string[];
+  /** Lists the word should join once it is enriched. */
+  listIds?: readonly EntityId[];
 };
 
-export type CapturePatch = Partial<CaptureDraft>;
+export type CapturePatch = Partial<Omit<CaptureDraft, "listIds">>;
 
 export type CaptureFilter = {
   status?: CaptureStatus | "all";
@@ -83,6 +85,27 @@ export async function createCaptureItem(
   return parsed;
 }
 
+/** Builds and validates a new capture without saving it, so callers can write several in one transaction. */
+export function buildCaptureItem(
+  draft: CaptureDraft,
+  at: string,
+  idSource?: IdSource,
+): DomainResult<CaptureItem> {
+  const candidate = {
+    id: createId("captureItem", idSource),
+    sourceText: draft.sourceText.trim(),
+    language: "zh" as const,
+    notes: draft.notes?.trim() ?? "",
+    tags: normalizeTags(draft.tags),
+    status: "captured" as const,
+    batchId: null,
+    ...(draft.listIds && draft.listIds.length > 0 ? { listIds: [...new Set(draft.listIds)] } : {}),
+    createdAt: at,
+    updatedAt: at,
+  };
+  return validate(captureItemSchema, candidate, "LEXI-JSON-001", "captureItems.new");
+}
+
 export async function createCaptureItems(
   db: LexiDatabase,
   drafts: readonly CaptureDraft[],
@@ -96,19 +119,7 @@ export async function createCaptureItems(
   const items: CaptureItem[] = [];
 
   for (const draft of drafts) {
-    const candidate = {
-      id: createId("captureItem", options.idSource),
-      sourceText: draft.sourceText.trim(),
-      language: "zh" as const,
-      notes: draft.notes?.trim() ?? "",
-      tags: normalizeTags(draft.tags),
-      status: "captured" as const,
-      batchId: null,
-      createdAt: at,
-      updatedAt: at,
-    };
-
-    const parsed = validate(captureItemSchema, candidate, "LEXI-JSON-001", "captureItems.new");
+    const parsed = buildCaptureItem(draft, at, options.idSource);
     if (!parsed.ok) {
       return parsed;
     }

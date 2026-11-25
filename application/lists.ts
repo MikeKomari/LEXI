@@ -11,7 +11,8 @@ import {
 import { fail, issue, ok, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { Clock, IdSource } from "./capture";
-import { isCjkWord, splitPastedWords } from "@/domain/pasted-words";
+import { isChineseWord, isCjkWord, splitPastedWords } from "@/domain/pasted-words";
+import { buildCaptureItem, splitDuplicateCaptures, type CaptureSkipReason } from "./capture";
 
 export type ListSummary = {
   list: List;
@@ -264,6 +265,79 @@ export async function matchPastedWords(db: LexiDatabase, listId: EntityId, text:
     }
     const conceptIds = [...found];
     return { conceptIds, alreadyInList: conceptIds.filter((id) => inList.has(id)).length, missing };
+  });
+}
+
+export type InboxSend = {
+  /** New captures, waiting in the Inbox for enrichment. */
+  created: number;
+  /** Words already waiting in the Inbox, now set to join this list too. */
+  linked: number;
+  /** Words left out, by why: already in the vocabulary, archived, or repeated in the paste. */
+  skipped: Partial<Record<Exclude<CaptureSkipReason, "inbox">, number>>;
+  /** Words in Japanese or Korean script. The Inbox captures Chinese only. */
+  notChinese: string[];
+};
+
+/**
+ * Sends words from a pasted list that are not in the vocabulary to the Inbox,
+ * so they can be enriched in batches. Each capture remembers the list, and
+ * enrichment adds the new word to it (TSD D-035). Words already in the Inbox
+ * are linked to the list rather than captured twice, so sending the same
+ * paste again changes nothing. All of it is one transaction.
+ */
+export async function sendMissingToInbox(
+  db: LexiDatabase,
+  listId: EntityId,
+  words: readonly string[],
+  options: { clock?: Clock; idSource?: IdSource } = {},
+): Promise<DomainResult<InboxSend>> {
+  const at = nowIso(options.clock);
+  const notChinese = words.filter((word) => !isChineseWord(word));
+  const chinese = words.filter(isChineseWord);
+
+  return db.run(async (stores) => {
+    const list = await stores.lists.find(listId);
+    if (!list || list.archivedAt !== undefined) {
+      return fail<InboxSend>([issue("LEXI-DB-001", `lists.${listId}`, `No live list with id "${listId}".`)]);
+    }
+    const [captures, entries] = await Promise.all([
+      stores.captureItems.all({ includeArchived: true }),
+      stores.languageEntries.all(),
+    ]);
+    const { fresh, skipped } = splitDuplicateCaptures(
+      chinese.map((sourceText) => ({ sourceText, listIds: [listId] })),
+      captures,
+      entries,
+    );
+
+    const created = [];
+    for (const draft of fresh) {
+      const built = buildCaptureItem(draft, at, options.idSource);
+      if (!built.ok) return built;
+      created.push(built.value);
+    }
+
+    const waiting = new Map(
+      captures
+        .filter((item) => item.archivedAt === undefined && item.status !== "converted")
+        .map((item) => [item.sourceText, item]),
+    );
+    const linked = [];
+    const counts: InboxSend["skipped"] = {};
+    for (const { sourceText, reason } of skipped) {
+      if (reason === "inbox") {
+        const item = waiting.get(sourceText);
+        if (item && !(item.listIds ?? []).includes(listId)) {
+          linked.push({ ...item, listIds: [...(item.listIds ?? []), listId], updatedAt: at });
+        }
+        continue;
+      }
+      counts[reason] = (counts[reason] ?? 0) + 1;
+    }
+
+    await stores.captureItems.putMany([...created, ...linked]);
+    return ok({ created: created.length, linked: linked.length, skipped: counts, notChinese });
   });
 }
 
