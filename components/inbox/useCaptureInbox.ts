@@ -158,6 +158,8 @@ export function useCaptureInbox() {
   const selectableIds = useMemo(() => items.filter(isSelectable).map((item) => item.id), [items]);
 
   const selectAllVisible = useCallback(() => setSelected(new Set(selectableIds)), [selectableIds]);
+  // A batch small enough for an AI tool to answer in one reply.
+  const selectFirst = useCallback((count: number) => setSelected(new Set(selectableIds.slice(0, count))), [selectableIds]);
   const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
 
   const dismissSkipped = useCallback(() => setSkipped([]), []);
@@ -194,6 +196,7 @@ export function useCaptureInbox() {
     toggleSelected,
     clearSelection,
     selectAllVisible,
+    selectFirst,
     refresh,
   };
 }

@@ -179,7 +179,7 @@ const STEPS: readonly Step[] = [
     body: (
       <>
         Paste Chinese words into the inbox, one per line. A note on where you saw it or a tag such as{" "}
-        <em>hsk4</em> is optional. <Kbd>Ctrl</Kbd> <Kbd>Enter</Kbd> saves (<Kbd>⌘</Kbd> <Kbd>Enter</Kbd> on a Mac).
+        <em>hsk3-4</em> is optional. <Kbd>Ctrl</Kbd> <Kbd>Enter</Kbd> saves (<Kbd>⌘</Kbd> <Kbd>Enter</Kbd> on a Mac).
       </>
     ),
     demo: <CaptureDemo />,

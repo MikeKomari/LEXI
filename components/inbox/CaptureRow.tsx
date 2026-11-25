@@ -22,6 +22,8 @@ type CaptureRowProps = {
   onEdit: (item: CaptureItem) => void;
   onArchive: (id: string) => void;
   onRestore: (id: string) => void;
+  /** List names by id, for the lists a word joins once enriched. */
+  listNames: ReadonlyMap<string, string>;
 };
 
 /*
@@ -35,7 +37,9 @@ export const CaptureRow = memo(function CaptureRow({
   onEdit,
   onArchive,
   onRestore,
+  listNames,
 }: CaptureRowProps) {
+  const lists = (item.listIds ?? []).map((id) => listNames.get(id)).filter((name): name is string => !!name);
   const isArchived = item.archivedAt !== undefined;
   // Enrichment skips words it already added, so they cannot join a batch.
   const isAdded = item.status === "converted";
@@ -74,6 +78,12 @@ export const CaptureRow = memo(function CaptureRow({
         {item.tags.map((tag) => (
           <Chip key={tag}>{tag}</Chip>
         ))}
+        {!isAdded &&
+          lists.map((name) => (
+            <span key={name} title={`Joins the list ${name} once enriched`}>
+              <Chip icon="lists">{name}</Chip>
+            </span>
+          ))}
       </span>
 
       <button

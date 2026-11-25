@@ -100,7 +100,7 @@ describe("the lists screen", () => {
     await screen.findByRole("heading", { name: "HSK 1" });
 
     await user.click(screen.getByRole("button", { name: "Paste a word list" }));
-    await user.click(screen.getByLabelText(/Paste a word list, such as HSK 4/));
+    await user.click(screen.getByLabelText(/Paste a word list, such as HSK 3.0 Level 4/));
     await user.paste("1. 茶 chá tea\n2. 水 shuǐ water\n3. 咖啡 kāfēi coffee");
     await user.click(screen.getByRole("button", { name: "Add matching words" }));
 
@@ -111,5 +111,24 @@ describe("the lists screen", () => {
 
     await user.click(within(status).getByRole("button", { name: "Undo" }));
     await screen.findByText(/This list is empty/);
+  });
+
+  it("sends the missing words of a paste to the Inbox", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await screen.findByText(/No lists yet/);
+    await user.type(screen.getByLabelText("New list name"), "HSK 3.0 Level 4");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByRole("heading", { name: "HSK 3.0 Level 4" });
+
+    await user.click(screen.getByRole("button", { name: "Paste a word list" }));
+    await user.click(screen.getByLabelText(/Paste a word list, such as HSK 3.0 Level 4/));
+    await user.paste("茶\n爱情 àiqíng\n安排 ānpái");
+    await user.click(screen.getByRole("button", { name: "Add matching words" }));
+
+    await user.click(await screen.findByRole("button", { name: "Send 2 to the Inbox" }));
+    expect((await screen.findByText(/Sent 2 to the Inbox/)).textContent).toMatch(/Open the Inbox/);
+    expect(screen.queryByRole("button", { name: /Send 2 to the Inbox/ })).toBeNull();
   });
 });

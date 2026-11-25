@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCjkWord, splitPastedWords } from "@/domain/pasted-words";
+import { isChineseWord, isCjkWord, splitPastedWords } from "@/domain/pasted-words";
 
 describe("pasted word lists", () => {
   it("splits a typical HSK list into its tokens, once each", () => {
@@ -22,5 +22,12 @@ describe("pasted word lists", () => {
     expect(isCjkWord("사랑")).toBe(true);
     expect(isCjkWord("àiqíng")).toBe(false);
     expect(isCjkWord("42")).toBe(false);
+  });
+
+  it("accepts only Han words as Chinese captures", () => {
+    expect(isChineseWord("爱情")).toBe(true);
+    expect(isChineseWord("食べる")).toBe(false);
+    expect(isChineseWord("사랑")).toBe(false);
+    expect(isChineseWord("love")).toBe(false);
   });
 });

@@ -27,3 +27,11 @@ export function splitPastedWords(text: string): string[] {
 export function isCjkWord(token: string): boolean {
   return CJK.test(token);
 }
+
+const HAN = /\p{Script=Han}/u;
+const KANA_OR_HANGUL = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Whether a token can be a Chinese capture: Han characters, no kana or Hangul. */
+export function isChineseWord(token: string): boolean {
+  return HAN.test(token) && !KANA_OR_HANGUL.test(token);
+}

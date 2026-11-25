@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import { InboxScreen } from "@/components/inbox/InboxScreen";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
+import { createList, sendMissingToInbox } from "@/application/lists";
 
 let databaseName: string;
 
@@ -249,5 +250,25 @@ describe("the inbox screen", () => {
     const row = await screen.findByRole("checkbox", { name: "Select 冰箱" });
     expect((row as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole("checkbox", { name: /select all/i })).toBeNull();
+  });
+
+  it("offers a batch of 100 when the inbox is large, and shows the list a word joins", async () => {
+    const db = await openLexiDatabase({ name: databaseName });
+    const list = await createList(db, { name: "HSK 3.0 Level 4" });
+    if (!list.ok) throw new Error("could not create list");
+    // 120 distinct two-character words.
+    const words = Array.from({ length: 120 }, (_, index) => String.fromCodePoint(0x4e00 + index, 0x4e00 + 200 + index));
+    await sendMissingToInbox(db, list.value.id, words);
+    db.close();
+
+    const user = userEvent.setup();
+    renderInbox();
+    await user.click(await screen.findByRole("button", { name: "Select the first 100" }));
+
+    const boxes = screen.getAllByRole("checkbox", { name: /^Select (?!all)/ }) as HTMLInputElement[];
+    expect(boxes.filter((box) => box.checked)).toHaveLength(100);
+    expect(boxes[0]!.checked).toBe(true);
+    expect(boxes[119]!.checked).toBe(false);
+    expect(screen.getAllByText("HSK 3.0 Level 4").length).toBeGreaterThan(0);
   });
 });

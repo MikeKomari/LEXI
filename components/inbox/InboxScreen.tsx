@@ -1,17 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { CaptureRow } from "./CaptureRow";
 import { useCaptureInbox } from "./useCaptureInbox";
+import { useLiveQuery } from "../useLiveQuery";
+import { listLists } from "@/application/lists";
 import { onFocusRequest } from "@/lib/focus-request";
 import type { CaptureSkipReason as SkipReason, SkippedCapture } from "@/application/capture";
 import { buildEnrichmentPrompt } from "@/application/enrichment";
 import { formatEnrichmentIssues } from "@/domain/enrichment";
 import type { CaptureItem, CaptureStatus } from "@/domain/entities";
+
+/** Words per enrichment batch when there are many: about what one AI reply can hold. */
+export const SUGGESTED_BATCH = 100;
 
 const STATUS_FILTERS = ["All", "Captured", "Added", "Archived"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
@@ -51,6 +56,8 @@ function describeSkipped(skipped: readonly SkippedCapture[]): string {
 
 export function InboxScreen() {
   const inbox = useCaptureInbox();
+  const { data: lists = [] } = useLiveQuery((database) => listLists(database), []);
+  const listNames = useMemo(() => new Map(lists.map(({ list }) => [list.id, list.name])), [lists]);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
@@ -219,7 +226,7 @@ export function InboxScreen() {
                 id="capture-tags"
                 value={tags}
                 onChange={(event) => setTags(event.target.value)}
-                placeholder="home, hsk4"
+                placeholder="home, hsk3-4"
                 className="w-full rounded-[var(--radius-pill)] bg-[var(--color-surface-inset)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-label)] text-[var(--color-ink)]"
               />
             </div>
@@ -318,6 +325,14 @@ export function InboxScreen() {
                 Select all {inbox.selectableCount === 1 ? "1 word" : `${inbox.selectableCount} words`}
               </label>
             )}
+            {inbox.selectableCount > SUGGESTED_BATCH && (
+              <p className="card-sub flex flex-wrap items-center gap-[var(--space-2)] px-[var(--space-3)]">
+                <button type="button" onClick={() => inbox.selectFirst(SUGGESTED_BATCH)} className="pill pill-muted h-8">
+                  Select the first {SUGGESTED_BATCH}
+                </button>
+                AI tools cut off very long replies, so work in batches of about {SUGGESTED_BATCH}. If a reply stops halfway, the check rejects it and nothing changes; try fewer words. Repeat until the Inbox is empty.
+              </p>
+            )}
             <ul className="flex flex-col gap-[var(--space-2)]">
               {inbox.items.map((item) =>
                 editingId === item.id ? (
@@ -356,7 +371,7 @@ export function InboxScreen() {
                       id={`edit-tags-${item.id}`}
                       value={editDraft.tags}
                       onChange={(event) => setEditDraft({ ...editDraft, tags: event.target.value })}
-                      placeholder="home, hsk4"
+                      placeholder="home, hsk3-4"
                       className="rounded-[var(--radius-inner)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)]"
                     />
                     <div className="flex gap-[var(--space-2)]">
@@ -378,6 +393,7 @@ export function InboxScreen() {
                       onEdit={startEditing}
                       onArchive={inbox.archive}
                       onRestore={inbox.restore}
+                      listNames={listNames}
                     />
                   </li>
                 ),

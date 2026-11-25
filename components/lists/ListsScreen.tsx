@@ -17,6 +17,8 @@ import {
   matchPastedWords,
   moveInList,
   removeManyFromList,
+  sendMissingToInbox,
+  type InboxSend,
   removeFromList,
   restoreList,
   updateList,
@@ -25,6 +27,7 @@ import {
 import { listVocabulary } from "@/application/vocabulary";
 import type { LexiDatabase } from "@/application/repositories";
 import { LANGUAGE_TAG } from "@/domain/language";
+import { isChineseWord } from "@/domain/pasted-words";
 import type { List } from "@/domain/entities";
 
 const INPUT =
@@ -57,7 +60,7 @@ function NewListForm({ db, onCreated }: { db: LexiDatabase; onCreated: (list: Li
           id="new-list-name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="New list, e.g. HSK 3 or Travel"
+          placeholder="New list, e.g. HSK 3.0 Level 4 or Travel"
           className={INPUT}
         />
         <button type="submit" className="pill pill-action shrink-0">
@@ -123,12 +126,33 @@ function PasteWords({ db, listId }: { db: LexiDatabase; listId: string }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<PasteOutcome | null>(null);
+  const [sent, setSent] = useState<InboxSend | null>(null);
+  const [sendError, setSendError] = useState("");
 
   useEffect(() => {
     setOpen(false);
     setText("");
     setOutcome(null);
+    setSent(null);
   }, [listId]);
+
+  const sendable = outcome ? outcome.missing.filter(isChineseWord) : [];
+
+  const send = async () => {
+    if (!outcome) return;
+    setBusy(true);
+    try {
+      const result = await sendMissingToInbox(db, listId, outcome.missing);
+      if (!result.ok) {
+        setSendError(result.issues.map((entry) => entry.message).join(" "));
+        return;
+      }
+      setSendError("");
+      setSent(result.value);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -138,6 +162,7 @@ function PasteWords({ db, listId }: { db: LexiDatabase; listId: string }) {
       const match = await matchPastedWords(db, listId, text);
       const added = await appendToList(db, listId, match.conceptIds);
       setOutcome({ added, alreadyInList: match.alreadyInList, missing: match.missing });
+      setSent(null);
       setText("");
     } finally {
       setBusy(false);
@@ -156,7 +181,7 @@ function PasteWords({ db, listId }: { db: LexiDatabase; listId: string }) {
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-[var(--space-2)]">
       <label className="card-sub" htmlFor="list-paste">
-        Paste a word list, such as HSK 4. Words already in your vocabulary are added; pinyin, meanings and numbers are ignored.
+        Paste a word list, such as HSK 3.0 Level 4. Words already in your vocabulary are added; pinyin, meanings and numbers are ignored.
       </label>
       <textarea
         id="list-paste"
@@ -184,8 +209,11 @@ function PasteWords({ db, listId }: { db: LexiDatabase; listId: string }) {
       {outcome && (
         <div role="status" className="card-sub flex flex-col gap-[var(--space-1)]">
           <p className="flex flex-wrap items-center gap-[var(--space-2)]">
-            Added {outcome.added.length} {outcome.added.length === 1 ? "word" : "words"}
-            {outcome.alreadyInList > 0 ? `, ${outcome.alreadyInList} already in the list` : ""}.
+            {outcome.added.length === 0 && outcome.alreadyInList === 0
+              ? "None of these words are in your vocabulary yet."
+              : `Added ${outcome.added.length} ${outcome.added.length === 1 ? "word" : "words"}${
+                  outcome.alreadyInList > 0 ? `, ${outcome.alreadyInList} already in the list` : ""
+                }.`}
             {outcome.added.length > 0 && (
               <button
                 type="button"
@@ -205,8 +233,31 @@ function PasteWords({ db, listId }: { db: LexiDatabase; listId: string }) {
               <span lang="zh-Hans" className="cjk">
                 {outcome.missing.slice(0, MISSING_SHOWN).join("、")}
                 {outcome.missing.length > MISSING_SHOWN ? "…" : ""}
-              </span>{" "}
-              Capture them in the Inbox to add them.
+              </span>
+            </p>
+          )}
+          {sendable.length > 0 && !sent && (
+            <div className="flex flex-col gap-[var(--space-1)]">
+              <button type="button" disabled={busy} onClick={() => void send()} className="pill pill-action h-8 self-start disabled:opacity-50">
+                <Icon name="plus" size={16} />
+                Send {sendable.length} to the Inbox
+              </button>
+              <p>
+                They wait in the Inbox for enrichment, and each joins this list as soon as it is added to your vocabulary.
+              </p>
+            </div>
+          )}
+          {sendError && <p className="text-danger">{sendError}</p>}
+          {sent && (
+            <p>
+              Sent {sent.created} to the Inbox
+              {sent.linked > 0 ? `; ${sent.linked} already there will join this list too` : ""}
+              {sent.notChinese.length > 0 ? `; ${sent.notChinese.length} in Japanese or Korean script left out, since the Inbox takes Chinese` : ""}
+              .{" "}
+              <Link href="/inbox" className="underline">
+                Open the Inbox
+              </Link>{" "}
+              to enrich them in batches.
             </p>
           )}
         </div>

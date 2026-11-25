@@ -113,6 +113,8 @@ export const captureItemSchema = z.object({
   tags: tagList,
   status: captureStatusSchema,
   batchId: z.string().nullable(),
+  /** Lists the word joins once enrichment adds it to the vocabulary (TSD D-035). Absent means none. */
+  listIds: z.array(requiredText).optional(),
   ...archiveFields,
 });
 export type CaptureItem = z.infer<typeof captureItemSchema>;

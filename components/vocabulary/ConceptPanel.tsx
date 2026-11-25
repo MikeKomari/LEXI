@@ -407,7 +407,7 @@ export function ConceptPanel({
           <label className="card-sub" htmlFor="panel-tags">
             Tags, separated by commas
           </label>
-          <input id="panel-tags" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} placeholder="home, hsk4" className={INPUT} />
+          <input id="panel-tags" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} placeholder="home, hsk3-4" className={INPUT} />
           <div className="flex gap-[var(--space-2)]">
             <button type="button" onClick={() => void saveConcept()} className="pill pill-action h-8">
               Save

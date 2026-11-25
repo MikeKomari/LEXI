@@ -156,6 +156,8 @@ export function EnrichmentScreen() {
             {applied.concepts} concepts, {applied.entries} language entries, {applied.examples}{" "}
             examples, {applied.relationships} relationships. {applied.capturesConverted} captures
             became entries and left the inbox.
+            {applied.listMemberships > 0 &&
+              ` ${applied.listMemberships} ${applied.listMemberships === 1 ? "word joined" : "words joined"} the lists they were sent from.`}
           </p>
           <div className="flex flex-wrap gap-[var(--space-2)]">
             <Link href="/review" className="pill pill-action h-9">
