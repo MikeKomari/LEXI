@@ -5,6 +5,8 @@ import type { EntityId } from "@/domain/ids";
 import { SUPPORTED_LANGUAGES, type LanguageCode } from "@/domain/language";
 import { createId, nowIso } from "@/domain/ids";
 import {
+  isDueReview,
+  isNewCard,
   newReviewState,
   scheduleReview,
   type ReviewRating,
@@ -36,7 +38,10 @@ const MAX_LINKS = 4;
 export type LanguageReviewStats = {
   language: LanguageCode;
   total: number;
+  /** Studied cards due again now. New cards are counted separately. */
   due: number;
+  /** Cards never rated yet. */
+  new: number;
   learning: number;
   mastered: number;
 };
@@ -292,9 +297,9 @@ export async function reviewOverviewStats(
     );
 
     const result: Record<LanguageCode, LanguageReviewStats> = {
-      zh: { language: "zh", total: 0, due: 0, learning: 0, mastered: 0 },
-      ja: { language: "ja", total: 0, due: 0, learning: 0, mastered: 0 },
-      ko: { language: "ko", total: 0, due: 0, learning: 0, mastered: 0 },
+      zh: { language: "zh", total: 0, due: 0, new: 0, learning: 0, mastered: 0 },
+      ja: { language: "ja", total: 0, due: 0, new: 0, learning: 0, mastered: 0 },
+      ko: { language: "ko", total: 0, due: 0, new: 0, learning: 0, mastered: 0 },
     };
 
     for (const entry of entries) {
@@ -303,10 +308,9 @@ export async function reviewOverviewStats(
 
       stats.total += 1;
       const state = stateByEntry.get(entry.id);
-      if (!state) {
-        stats.due += 1;
-      } else {
-        if (state.dueAt <= at) stats.due += 1;
+      if (isNewCard(state)) stats.new += 1;
+      if (isDueReview(state, at)) stats.due += 1;
+      if (state) {
         if (state.status === "learning" || state.status === "relearning") stats.learning += 1;
         if (state.status === "mastered") stats.mastered += 1;
       }
@@ -314,6 +318,18 @@ export async function reviewOverviewStats(
 
     return result;
   });
+}
+
+/** How many brand-new cards today's limit still lets in, across languages. */
+export async function newCardsLeftToday(
+  db: LexiDatabase,
+  newPerDay: number,
+  options: { clock?: Clock } = {},
+): Promise<number> {
+  const at = nowIso(options.clock);
+  const today = startOfLocalDay(new Date(at)).toISOString();
+  const log = await db.read((stores) => stores.reviewLog.all());
+  return Math.max(0, newPerDay - introducedSince(log, today));
 }
 
 export type ActivityDay = {

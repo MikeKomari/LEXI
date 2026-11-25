@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { LexiDatabase } from "@/application/repositories";
 import { openLexiDatabase } from "@/infrastructure/indexeddb/database";
+import { withReadCache } from "@/infrastructure/indexeddb/read-cache";
 
 export type DatabaseState =
   | { status: "opening"; db: null; error: null | string }
@@ -36,7 +37,12 @@ export function DatabaseProvider({ children, databaseName }: DatabaseProviderPro
     let opened: LexiDatabase | null = null;
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL_NAME);
     const bump = () => setVersion((current) => current + 1);
-    channel?.addEventListener("message", bump);
+    let invalidate = () => {};
+    // Another tab wrote: drop shared reads before the screens query again.
+    channel?.addEventListener("message", () => {
+      invalidate();
+      bump();
+    });
 
     const onBlocked = () => {
       if (!cancelled) {
@@ -55,11 +61,13 @@ export function DatabaseProvider({ children, databaseName }: DatabaseProviderPro
           return;
         }
         opened = database;
+        const cached = withReadCache(database);
+        invalidate = cached.invalidate;
 
         const notifying: LexiDatabase = {
-          ...database,
+          ...cached.db,
           async run(work) {
-            const result = await database.run(work);
+            const result = await cached.db.run(work);
             // A write can finish after this provider unmounted and closed the channel.
             if (!cancelled) {
               bump();

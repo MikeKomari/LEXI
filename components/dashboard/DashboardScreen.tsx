@@ -29,7 +29,10 @@ export function DashboardScreen() {
   const { data: forecast } = useLiveQuery((db) => reviewForecast(db), []);
   const zh = summary?.byLanguage.zh;
   // Lists with the most cards waiting first, so the stack points at what to study.
-  const topLists = [...lists].filter((entry) => entry.size > 0).sort((a, b) => b.due - a.due).slice(0, 3);
+  const topLists = [...lists]
+    .filter((entry) => entry.size > 0)
+    .sort((a, b) => b.due - a.due || b.new - a.new)
+    .slice(0, 3);
   const LIST_TINTS = ["tint-violet", "tint-warm-b", "tint-cool"];
 
   const nextSteps = summary
@@ -39,10 +42,12 @@ export function DashboardScreen() {
           description:
             summary.dueNow > 0
               ? `Chinese first: ${zh?.due ?? 0} Chinese ${zh?.due === 1 ? "card is" : "cards are"} waiting.`
-              : "Nothing is due. Your schedule is clear for now.",
-          meta: `${summary.dueNow} due`,
+              : summary.newCards > 0
+                ? `Nothing is due. ${plural(summary.newCards, "new word is", "new words are")} ready to learn, a few each day.`
+                : "Nothing is due. Your schedule is clear for now.",
+          meta: summary.newCards > 0 ? `${summary.dueNow} due · ${summary.newCards} new` : `${summary.dueNow} due`,
           href: "/review",
-          action: summary.dueNow > 0 ? "Start" : "Open",
+          action: summary.dueNow > 0 || summary.newCards > 0 ? "Start" : "Open",
           tint: "tint-warm-a",
         },
         {
@@ -127,9 +132,9 @@ export function DashboardScreen() {
                     index={index}
                     name={entry.list.name}
                     description={entry.list.description || plural(entry.size, "word", "words")}
-                    meta={`${entry.due} due`}
+                    meta={entry.new > 0 ? `${entry.due} due · ${entry.new} new` : `${entry.due} due`}
                     href={`/review?list=${encodeURIComponent(entry.list.id)}`}
-                    action={entry.due > 0 ? "Review" : "Open"}
+                    action={entry.due > 0 || entry.new > 0 ? "Review" : "Open"}
                     tint={LIST_TINTS[index % LIST_TINTS.length]!}
                   />
                 ))}

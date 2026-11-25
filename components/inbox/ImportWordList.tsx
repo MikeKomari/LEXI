@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Card } from "../ui/Card";
+import { WordPackPicker } from "../packs/WordPackPicker";
 import { Icon } from "../ui/Icon";
 import { useLiveQuery } from "../useLiveQuery";
 import { importWordList, listLists, type WordListImport } from "@/application/lists";
@@ -58,14 +59,22 @@ export function ImportWordList({ db, onClose }: { db: LexiDatabase; onClose: () 
 
   return (
     <Card
-      title="Import a word list"
-      subtitle="Paste a whole list, such as HSK 3.0 Level 4, from any website or spreadsheet."
+      title="Import words"
+      subtitle="Add a ready-made HSK 3.0 level, or paste a list of your own."
       control={
         <button type="button" onClick={onClose} className="icon-button h-8 w-8" aria-label="Close the import">
           <Icon name="close" size={16} />
         </button>
       }
     >
+      <section aria-labelledby={`${ids}-packs`} className="flex flex-col gap-[var(--space-2)]">
+        <h3 id={`${ids}-packs`} className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
+          HSK 3.0, ready to review
+        </h3>
+        <WordPackPicker db={db} />
+      </section>
+
+      <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Or paste your own list</h3>
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-[var(--space-3)]">
         <div className="grid gap-[var(--space-3)] md:grid-cols-2">
           <div className="flex flex-col gap-[var(--space-2)]">

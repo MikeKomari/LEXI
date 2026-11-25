@@ -148,4 +148,21 @@ describe("the lists screen", () => {
       window.history.replaceState(null, "", "/");
     }
   });
+
+  it("adds a whole HSK 3.0 level from the bundled packs, and undoes it", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    const levels = await screen.findByRole("list", { name: "HSK 3.0 levels" });
+    expect(within(levels).getAllByRole("listitem")).toHaveLength(7);
+    await user.click(within(levels).getByRole("button", { name: "Add HSK 3.0 Level 1" }));
+
+    const status = await screen.findByText(/Added HSK 3\.0 Level 1: [\d,]+ new words/);
+    await screen.findByRole("heading", { name: "HSK 3.0 Level 1" });
+    expect(within(levels).getByRole("link", { name: "Review" }).getAttribute("href")).toMatch(/^\/review\?list=/);
+
+    await user.click(within(status.closest("[role=status]") as HTMLElement).getByRole("button", { name: "Undo" }));
+    await within(levels).findByRole("button", { name: "Add HSK 3.0 Level 1" });
+    await screen.findByText(/No lists yet/);
+  });
 });

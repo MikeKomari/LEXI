@@ -33,6 +33,20 @@ export function isTricky(state: ReviewState | undefined): boolean {
   return (state?.lapses ?? 0) >= TRICKY_LAPSES;
 }
 
+/**
+ * A card you have studied whose next review has come round. Brand-new cards
+ * are not "due": they come in at the daily new-card pace, so counting a
+ * whole imported word pack as due would only alarm (TSD D-037).
+ */
+export function isDueReview(state: ReviewState | undefined, at: string): boolean {
+  return state !== undefined && state.lastReviewedAt !== null && state.dueAt <= at;
+}
+
+/** A card never rated yet, with or without a stored state. */
+export function isNewCard(state: ReviewState | undefined): boolean {
+  return state === undefined || state.lastReviewedAt === null;
+}
+
 export function isMastered(status: ReviewStatus): boolean {
   return status === "mastered";
 }
