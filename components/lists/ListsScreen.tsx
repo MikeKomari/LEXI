@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
-import { WordPackPicker } from "../packs/WordPackPicker";
+import { WordPackDisclosure } from "../packs/WordPackDisclosure";
 import {
   addToList,
   archiveList,
@@ -518,7 +518,6 @@ export function ListsScreen() {
       )}
 
       <div className="grid gap-[var(--gutter)] lg:grid-cols-[minmax(260px,1fr)_2fr]">
-        <div className="flex min-w-0 flex-col gap-[var(--gutter)]">
         <Card title="Your lists" subtitle={loading ? "Loading" : `${lists.length} ${lists.length === 1 ? "list" : "lists"}`}>
           {db && <NewListForm db={db} onCreated={(list) => setSelectedId(list.id)} />}
           {archived && (
@@ -540,15 +539,10 @@ export function ListsScreen() {
           {lists.length > 0 ? (
             <ListPicker lists={lists} selectedId={selectedId} onSelect={setSelectedId} />
           ) : (
-            !loading && <p className="card-sub">No lists yet. Name your first one above, or add an HSK level below.</p>
+            !loading && <p className="card-sub">No lists yet. Name your first one above.</p>
           )}
+          {db && <WordPackDisclosure db={db} />}
         </Card>
-          {db && (
-            <Card title="HSK 3.0 levels" subtitle="Ready-made lists, with pinyin and meanings">
-              <WordPackPicker db={db} />
-            </Card>
-          )}
-        </div>
 
         {db && selectedId && <ListDetailCard db={db} listId={selectedId} onArchived={setArchived} />}
       </div>
