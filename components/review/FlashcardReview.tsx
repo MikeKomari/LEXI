@@ -565,6 +565,7 @@ export function FlashcardReview() {
       : {
           total: stats.zh.total + stats.ja.total + stats.ko.total,
           due: stats.zh.due + stats.ja.due + stats.ko.due,
+          new: stats.zh.new + stats.ja.new + stats.ko.new,
           learning: stats.zh.learning + stats.ja.learning + stats.ko.learning,
           mastered: stats.zh.mastered + stats.ja.mastered + stats.ko.mastered,
         });
@@ -630,7 +631,7 @@ export function FlashcardReview() {
 
       {activeStats && (
         <Card title="Study progress" subtitle="Spaced repetition status">
-          <dl className="grid grid-cols-2 gap-[var(--space-4)] md:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-[var(--space-4)] md:grid-cols-5">
             <div>
               <dt className="card-sub">Total cards</dt>
               <dd className="stat-value">{activeStats.total}</dd>
@@ -638,6 +639,12 @@ export function FlashcardReview() {
             <div>
               <dt className="card-sub">Due now</dt>
               <dd className="stat-value">{activeStats.due}</dd>
+            </div>
+            <div>
+              <dt className="card-sub" title={`Never reviewed. ${preferences.newPerDay} a day come in, most common first.`}>
+                New
+              </dt>
+              <dd className="stat-value">{activeStats.new}</dd>
             </div>
             <div>
               <dt className="card-sub">In learning</dt>

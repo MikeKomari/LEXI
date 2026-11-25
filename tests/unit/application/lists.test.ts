@@ -84,7 +84,8 @@ describe("lists", () => {
     expect(detail?.members.map((member) => member.concept.id)).toEqual(["cpt_b", "cpt_a", "cpt_c"]);
 
     const [summary] = await listLists(db, { clock });
-    expect(summary).toMatchObject({ size: 3, due: 3 });
+    // Never reviewed: new, not due (TSD D-037).
+    expect(summary).toMatchObject({ size: 3, due: 0, new: 3 });
   });
 
   it("reorders and removes members", async () => {

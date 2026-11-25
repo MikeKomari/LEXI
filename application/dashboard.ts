@@ -3,6 +3,7 @@ import type { EntityId } from "@/domain/ids";
 import { nowIso } from "@/domain/ids";
 import { SUPPORTED_LANGUAGES, type LanguageCode } from "@/domain/language";
 import type { ReviewState } from "@/domain/entities";
+import { isDueReview, isNewCard } from "@/domain/review";
 import type { Clock } from "./review";
 
 export type LanguageSummary = {
@@ -11,7 +12,10 @@ export type LanguageSummary = {
   entries: number;
   /** Entries rated at least once. */
   reviewed: number;
+  /** Studied cards due again now. */
   due: number;
+  /** Cards never rated yet. */
+  new: number;
   mastered: number;
   /** Share of concepts that have an entry in this language, 0 to 100. */
   coveragePercent: number;
@@ -24,7 +28,9 @@ export type LanguageSummary = {
 export type DashboardSummary = {
   /** Concepts with at least one live entry. Link placeholders are not counted. */
   concepts: number;
+  /** Studied cards due again now, across languages. New cards are in `newCards`. */
   dueNow: number;
+  newCards: number;
   captured: number;
   byLanguage: Record<LanguageCode, LanguageSummary>;
 };
@@ -52,10 +58,10 @@ export async function dashboardSummary(
 
     const conceptsWithEntries = new Set<EntityId>();
     const conceptsByLanguage: Record<LanguageCode, Set<EntityId>> = { zh: new Set(), ja: new Set(), ko: new Set() };
-    const counts: Record<LanguageCode, { entries: number; reviewed: number; due: number; mastered: number }> = {
-      zh: { entries: 0, reviewed: 0, due: 0, mastered: 0 },
-      ja: { entries: 0, reviewed: 0, due: 0, mastered: 0 },
-      ko: { entries: 0, reviewed: 0, due: 0, mastered: 0 },
+    const counts: Record<LanguageCode, { entries: number; reviewed: number; due: number; new: number; mastered: number }> = {
+      zh: { entries: 0, reviewed: 0, due: 0, new: 0, mastered: 0 },
+      ja: { entries: 0, reviewed: 0, due: 0, new: 0, mastered: 0 },
+      ko: { entries: 0, reviewed: 0, due: 0, new: 0, mastered: 0 },
     };
 
     for (const entry of entries) {
@@ -66,7 +72,8 @@ export async function dashboardSummary(
       const row = counts[entry.language];
       row.entries += 1;
       const state = stateByEntry.get(entry.id);
-      if (!state || state.dueAt <= at) row.due += 1;
+      if (isDueReview(state, at)) row.due += 1;
+      if (isNewCard(state)) row.new += 1;
       if (state?.lastReviewedAt) row.reviewed += 1;
       if (state?.status === "mastered") row.mastered += 1;
     }
@@ -91,6 +98,7 @@ export async function dashboardSummary(
     return {
       concepts: conceptTotal,
       dueNow: SUPPORTED_LANGUAGES.reduce((sum, language) => sum + counts[language].due, 0),
+      newCards: SUPPORTED_LANGUAGES.reduce((sum, language) => sum + counts[language].new, 0),
       captured: captures.filter((item) => item.status === "captured").length,
       byLanguage,
     };

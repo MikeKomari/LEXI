@@ -240,11 +240,14 @@ describe("the dashboard summary", () => {
     expect(summary.concepts).toBe(2);
     expect(summary.byLanguage.zh.entries).toBe(2);
     expect(summary.byLanguage.zh.reviewed).toBe(1);
-    expect(summary.byLanguage.zh.due).toBe(1);
+    // Only studied cards count as due; the rest are new (TSD D-037).
+    expect(summary.byLanguage.zh.due).toBe(0);
+    expect(summary.byLanguage.zh.new).toBe(1);
     expect(summary.byLanguage.zh.coveragePercent).toBe(100);
     expect(summary.byLanguage.ja.coveragePercent).toBe(50);
-    expect(summary.byLanguage.zh.duePercent).toBe(50);
-    expect(summary.dueNow).toBe(3);
+    expect(summary.byLanguage.zh.duePercent).toBe(0);
+    expect(summary.dueNow).toBe(0);
+    expect(summary.newCards).toBe(3);
   });
 });
 

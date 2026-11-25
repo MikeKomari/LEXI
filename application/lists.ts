@@ -9,6 +9,7 @@ import {
   type ReviewState,
 } from "@/domain/entities";
 import { fail, issue, ok, type DomainResult } from "@/domain/errors";
+import { isDueReview, isNewCard } from "@/domain/review";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { Clock, IdSource } from "./capture";
 import { isChineseWord, isCjkWord, splitPastedWords } from "@/domain/pasted-words";
@@ -18,8 +19,10 @@ export type ListSummary = {
   list: List;
   /** Live words in the list. */
   size: number;
-  /** Language entries of those words that are due now. */
+  /** Language entries of those words that are due again now. */
   due: number;
+  /** Language entries of those words never reviewed yet. */
+  new: number;
 };
 
 export type ListMember = {
@@ -92,13 +95,16 @@ export async function listLists(
             .filter((id): id is EntityId => id !== undefined && live.has(id)),
         );
         let due = 0;
+        let fresh = 0;
         for (const conceptId of conceptIds) {
           for (const entry of entriesByConcept.get(conceptId) ?? []) {
+            if (entry.archivedAt !== undefined) continue;
             const state = stateByEntry.get(entry.id);
-            if (!state || state.dueAt <= at) due += 1;
+            if (isDueReview(state, at)) due += 1;
+            if (isNewCard(state)) fresh += 1;
           }
         }
-        return { list, size: conceptIds.size, due };
+        return { list, size: conceptIds.size, due, new: fresh };
       })
       .sort((a, b) => a.list.name.localeCompare(b.list.name));
   });

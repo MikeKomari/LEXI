@@ -11,7 +11,8 @@ import { IconRail } from "./IconRail";
 import { ThemeToggle } from "./ThemeToggle";
 import { PillNav } from "./PillNav";
 import { useLiveQuery } from "../useLiveQuery";
-import { reviewOverviewStats } from "@/application/review";
+import { newCardsLeftToday, reviewOverviewStats } from "@/application/review";
+import { useReviewPreferences } from "../useReviewPreferences";
 import { useProfile } from "../useProfile";
 import { ProfileDialog } from "../profile/ProfileDialog";
 import { AccountButton } from "../account/AccountButton";
@@ -31,7 +32,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const { data: stats } = useLiveQuery((db) => reviewOverviewStats(db), []);
-  const due = stats ? stats.zh.due + stats.ja.due + stats.ko.due : 0;
+  const { newPerDay } = useReviewPreferences();
+  const { data: newLeft = 0 } = useLiveQuery((db) => newCardsLeftToday(db, newPerDay), [newPerDay]);
+  // What a session today would hold: reviews owed, plus only the new cards today's limit lets in.
+  const fresh = stats ? stats.zh.new + stats.ja.new + stats.ko.new : 0;
+  const due = (stats ? stats.zh.due + stats.ja.due + stats.ko.due : 0) + Math.min(fresh, newLeft);
 
   const profile = useProfile();
   const [editingProfile, setEditingProfile] = useState(false);

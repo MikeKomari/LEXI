@@ -277,7 +277,7 @@ describe("the inbox screen", () => {
     renderInbox();
     await waitForEmptyInbox();
 
-    await user.click(screen.getByRole("button", { name: "Import a word list" }));
+    await user.click(screen.getByRole("button", { name: "Import words" }));
     await user.type(screen.getByLabelText("New list name"), "HSK 3.0 Level 4");
     await user.click(screen.getByLabelText(/Any layout works/));
     await user.paste("1. 爱情 àiqíng love\n2. 安排 ānpái arrange");

@@ -180,7 +180,7 @@ export function InboxScreen() {
         {!importing && (
           <button type="button" onClick={() => setImporting(true)} className="pill pill-action h-9 self-start md:self-auto">
             <Icon name="lists" size={16} />
-            Import a word list
+            Import words
           </button>
         )}
       </div>
