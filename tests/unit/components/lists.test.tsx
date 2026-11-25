@@ -89,4 +89,27 @@ describe("the lists screen", () => {
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await screen.findByRole("heading", { name: "Travel" });
   });
+
+  it("adds the words of a pasted list, reports the missing ones, and undoes", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await screen.findByText(/No lists yet/);
+    await user.type(screen.getByLabelText("New list name"), "HSK 1");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByRole("heading", { name: "HSK 1" });
+
+    await user.click(screen.getByRole("button", { name: "Paste a word list" }));
+    await user.click(screen.getByLabelText(/Paste a word list, such as HSK 4/));
+    await user.paste("1. 茶 chá tea\n2. 水 shuǐ water\n3. 咖啡 kāfēi coffee");
+    await user.click(screen.getByRole("button", { name: "Add matching words" }));
+
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toMatch(/Added 2 words/);
+    expect(status.textContent).toMatch(/1 not in your vocabulary yet: 咖啡/);
+    await screen.findByRole("button", { name: "Remove tea from the list" });
+
+    await user.click(within(status).getByRole("button", { name: "Undo" }));
+    await screen.findByText(/This list is empty/);
+  });
 });

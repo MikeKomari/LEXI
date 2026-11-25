@@ -11,6 +11,7 @@ import {
 import { fail, issue, ok, type DomainResult } from "@/domain/errors";
 import { createId, nowIso, type EntityId } from "@/domain/ids";
 import type { Clock, IdSource } from "./capture";
+import { isCjkWord, splitPastedWords } from "@/domain/pasted-words";
 
 export type ListSummary = {
   list: List;
@@ -219,6 +220,57 @@ export async function appendToList(
     }
     await stores.listMemberships.putMany(added);
     return added.map((membership) => membership.targetId);
+  });
+}
+
+export type PasteMatch = {
+  /** Words found, in paste order. A written form two words share brings in both. */
+  conceptIds: EntityId[];
+  /** How many of those are already in the list. */
+  alreadyInList: number;
+  /** Tokens in Chinese, Japanese or Korean script that match no live word. */
+  missing: string[];
+};
+
+/**
+ * Matches pasted text against the written forms of live words, so a whole HSK
+ * or JLPT list can be added in one go. Matching is exact: 爱好 does not match 爱.
+ */
+export async function matchPastedWords(db: LexiDatabase, listId: EntityId, text: string): Promise<PasteMatch> {
+  const tokens = splitPastedWords(text);
+  return db.read(async (stores) => {
+    const [concepts, entries, memberships] = await Promise.all([
+      stores.concepts.all(),
+      stores.languageEntries.all(),
+      stores.listMemberships.forList(listId),
+    ]);
+    const live = new Set(concepts.map((concept) => concept.id));
+    const byForm = new Map<string, EntityId[]>();
+    for (const entry of entries) {
+      if (entry.archivedAt !== undefined || !live.has(entry.conceptId)) continue;
+      const form = entry.writtenForm.normalize("NFC").trim();
+      const ids = byForm.get(form) ?? [];
+      if (!ids.includes(entry.conceptId)) ids.push(entry.conceptId);
+      byForm.set(form, ids);
+    }
+    const inList = new Set(await memberConceptIds(stores, memberships));
+
+    const found = new Set<EntityId>();
+    const missing: string[] = [];
+    for (const token of tokens) {
+      const ids = byForm.get(token);
+      if (ids) for (const id of ids) found.add(id);
+      else if (isCjkWord(token)) missing.push(token);
+    }
+    const conceptIds = [...found];
+    return { conceptIds, alreadyInList: conceptIds.filter((id) => inList.has(id)).length, missing };
+  });
+}
+
+/** Takes back an append in one transaction, for the undo after a paste. */
+export async function removeManyFromList(db: LexiDatabase, listId: EntityId, targetIds: readonly EntityId[]): Promise<void> {
+  await db.run(async (stores) => {
+    for (const targetId of targetIds) await stores.listMemberships.remove(listId, targetId);
   });
 }
 

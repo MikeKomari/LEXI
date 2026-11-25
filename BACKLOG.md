@@ -61,6 +61,7 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-039 — Merge duplicate words | Done | `domain/duplicates.ts`, `application/merge.ts` (TSD D-029), Possible duplicates view and the panel's Same word as section; `tests/unit/domain/duplicates.test.ts`, `tests/unit/application/merge.test.ts`, merge case in `tests/unit/components/vocabulary.test.tsx`. |
 | LEXI-040 — Accounts | Done | Register, log in and log out (TSD D-031): `domain/account.ts`, `server/` (scrypt passwords, hashed session tokens, Postgres store), `app/api/auth/*`, `components/account/`; tables in `server/migrations/001_accounts.sql`. `tests/unit/domain/account.test.ts`, `tests/unit/server/*`, `tests/unit/components/account.test.tsx`. Not yet: rate limiting, password reset. |
 | LEXI-041 — Sync across devices | Done | Snapshot sync with revision checks (TSD D-032): `application/sync.ts`, `server/sync-handlers.ts`, `app/api/sync/route.ts`, `lib/sync-mark.ts`, sync status in the account dialog; table in `server/migrations/002_snapshots.sql`. `tests/unit/application/sync.test.ts`, `tests/unit/server/sync-handlers.test.ts`, `tests/unit/components/account.test.tsx`. Known limit: removals that are not archives can return when two devices both changed before syncing. |
+| LEXI-042 — Paste a word list into a list; review by tag | Done | `domain/pasted-words.ts`, `matchPastedWords` and `removeManyFromList` in `application/lists.ts`, Paste a word list on the Lists screen, tag choices in the Review picker via `conceptIdsWithTag` (TSD D-034); `tests/unit/domain/pasted-words.test.ts`, paste and tag cases in `tests/unit/application/lists.test.ts` and `tests/unit/components/lists.test.tsx`. |
 | LEXI-028 — Implement the design token layer | Done | `tokens.css`, `app/globals.css` |
 | LEXI-029 — Build the application shell | Done | `components/shell/` |
 | LEXI-030 — Build the design component set | Done | `components/ui/`, `components/dashboard/` |
@@ -68,7 +69,7 @@ An item is done when its acceptance criteria are met, relevant tests or manual c
 | LEXI-032 — Review log for activity history | Done | `reviewLog` store (TSD D-017), written by `recordReviewRating`; `tests/unit/application/review-session.test.ts`. Not yet in the backup envelope (LEXI-006). |
 | LEXI-033 — Automatic word links | Partial | Derived shared-character links on concept cards (TSD D-018, `domain/characters.ts`); link placeholders adopted by later enrichments (D-019); prompt lists stored words (D-020). Next: show links on the back of review cards. |
 | LEXI-009 to LEXI-011 — CSV migration | Not started | Unblocked by LEXI-001; mapping decisions still open |
-| LEXI-021 — Deterministic scheduler policy | Partial | `scheduleReview` in `domain/review.ts` is in use and tested; the queue holds due cards only, reviews before new cards, Chinese first on ties. The interval policy is not yet recorded in the TSD, and there is no daily new-card limit. |
+| LEXI-021 — Deterministic scheduler policy | Done | `scheduleReview` and `SCHEDULER_POLICY` in `domain/review.ts`, recorded in TSD section 4.5 (D-033); rule fixtures in `tests/unit/domain/scheduler-policy.test.ts`. The queue holds due cards only, reviews before new cards, Chinese first on ties, with a daily new-card limit. |
 
 ## Ordered Work
 
@@ -300,3 +301,4 @@ These items are deliberately excluded from the MVP and should not be pulled into
 | 1.2 | 2026-10-11 | Project maintainer and Hermes | Deferred Phase 2 and LEXI-001 pending the real CSV (D-006); split the Dashboard from the Inbox and fixed the navigation (D-005). |
 | 1.3 | 2026-10-11 | Project maintainer and Hermes | Added a progress table; LEXI-002, LEXI-003, LEXI-004, LEXI-028, LEXI-029 and LEXI-030 are done and LEXI-031 is partial. |
 | 1.4 | 2026-10-12 | Project maintainer and Hermes | LEXI-001 complete against the real fixture; Phase 2 unblocked but mapping decisions still open. |
+| 1.5 | 2026-11-25 | Project maintainer and Claude | LEXI-021 done with the revised scheduler policy (TSD D-033); added LEXI-042, pasting a word list into a list and reviewing by tag (D-034). |

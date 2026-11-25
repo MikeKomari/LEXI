@@ -19,10 +19,12 @@ import {
   type ReviewQueueItem,
 } from "@/application/review";
 import { listConceptIds, listLists } from "@/application/lists";
-import { listTrickyWords } from "@/application/vocabulary";
+import { collectTags, conceptIdsWithTag, listTrickyWords } from "@/application/vocabulary";
 
 /** The study picker's value for words you keep forgetting. List ids start with "lst_", so it cannot clash. */
 const TRICKY = "tricky";
+// Study choices for a tag carry this prefix; list ids never do.
+const TAG_PREFIX = "tag:";
 import type { ReviewRating } from "@/domain/review";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import { speak } from "@/lib/speech";
@@ -393,7 +395,7 @@ export function FlashcardReview() {
   const [loading, setLoading] = useState(true);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // "" studies every word; otherwise the id of one list.
+  // "" studies every word, TRICKY the tricky ones, "tag:…" one tag; otherwise the id of one list.
   const [listId, setListId] = useState("");
   // Practice takes cards that are not due yet, for when the schedule is clear.
   const [practice, setPractice] = useState(false);
@@ -410,6 +412,7 @@ export function FlashcardReview() {
   const preferences = useReviewPreferences();
   const { data: stats } = useLiveQuery((database) => reviewOverviewStats(database), []);
   const { data: lists = [] } = useLiveQuery((database) => listLists(database), []);
+  const { data: tags = [] } = useLiveQuery((database) => collectTags(database), []);
 
   // A link such as /review?list=lst_… opens straight onto that list.
   useEffect(() => {
@@ -428,6 +431,8 @@ export function FlashcardReview() {
         language: filterToLanguage(filter),
         ...(listId === TRICKY
           ? { conceptIds: (await listTrickyWords(db)).map((row) => row.concept.id) }
+          : listId.startsWith(TAG_PREFIX)
+            ? { conceptIds: await conceptIdsWithTag(db, listId.slice(TAG_PREFIX.length)) }
           : listId
             ? { conceptIds: await listConceptIds(db, listId) }
             : {}),
@@ -586,11 +591,24 @@ export function FlashcardReview() {
           >
             <option value="">All words</option>
             <option value={TRICKY}>Tricky words</option>
-            {lists.map(({ list, size }) => (
-              <option key={list.id} value={list.id}>
-                {list.name} ({size})
-              </option>
-            ))}
+            {lists.length > 0 && (
+              <optgroup label="Lists">
+                {lists.map(({ list, size }) => (
+                  <option key={list.id} value={list.id}>
+                    {list.name} ({size})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {tags.length > 0 && (
+              <optgroup label="Tags">
+                {tags.map((tag) => (
+                  <option key={tag} value={`${TAG_PREFIX}${tag}`}>
+                    #{tag}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <SegmentedPills
             options={LANGUAGE_FILTERS}
@@ -662,6 +680,8 @@ export function FlashcardReview() {
                 ? "Every card here is scheduled for later. Come back when some are due, or practise now: ratings still count and move each card's next date."
                 : listId === TRICKY
                   ? "No tricky words here. A card becomes tricky after you forget it three times."
+                  : listId.startsWith(TAG_PREFIX)
+                    ? "No words with this tag have cards in this language yet."
                   : listId
                   ? "This list has no cards in this language yet."
                   : activeStats && activeStats.total > 0
