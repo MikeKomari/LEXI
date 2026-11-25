@@ -56,20 +56,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
           className="app-window surface-glass flex min-h-[calc(100dvh-var(--space-8)*2)] flex-col p-[var(--shell-padding)] md:h-full md:min-h-0"
         >
-          <header className="flex flex-wrap items-center gap-[var(--space-3)] pb-[var(--space-5)]">
+          {/*
+            From md up the header is three columns with equal outer tracks, so the
+            nav sits at the true centre of the window whatever the two sides hold.
+          */}
+          <header className="flex flex-wrap items-center gap-[var(--space-3)] pb-[var(--space-5)] md:grid md:grid-cols-[1fr_auto_1fr]">
             <Link
               href="/"
               aria-label="LEXI dashboard"
-              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)]"
+              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-inner)] md:justify-self-start"
             >
               <LexiMark size={36} />
             </Link>
 
-            <div className="ml-auto flex items-center gap-[var(--space-2)] order-3 w-full overflow-x-auto md:order-none md:ml-0 md:w-auto md:flex-1 md:justify-center">
+            <div className="ml-auto flex items-center gap-[var(--space-2)] order-3 w-full overflow-x-auto md:order-none md:ml-0 md:w-auto md:justify-center">
               <PillNav reviewDue={due} />
             </div>
 
-            <div className="ml-auto flex items-center gap-[var(--space-2)]">
+            <div className="ml-auto flex items-center gap-[var(--space-2)] md:ml-0 md:justify-self-end">
               {/* The rail holds the theme switch from md up; phones have no rail. */}
               <div className="md:hidden">
                 <ThemeToggle orientation="horizontal" />

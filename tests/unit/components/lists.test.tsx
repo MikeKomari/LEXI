@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
+import { createList } from "@/application/lists";
 import { ListsScreen } from "@/components/lists/ListsScreen";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
@@ -130,5 +131,21 @@ describe("the lists screen", () => {
     await user.click(await screen.findByRole("button", { name: "Send 2 to the Inbox" }));
     expect((await screen.findByText(/Sent 2 to the Inbox/)).textContent).toMatch(/Open the Inbox/);
     expect(screen.queryByRole("button", { name: /Send 2 to the Inbox/ })).toBeNull();
+  });
+
+  it("opens the list named in the link", async () => {
+    const db = await openLexiDatabase({ name: databaseName });
+    await createList(db, { name: "Alpha" });
+    const target = await createList(db, { name: "Zulu" });
+    db.close();
+    if (!target.ok) throw new Error("could not create list");
+
+    window.history.replaceState(null, "", `/lists?list=${target.value.id}`);
+    try {
+      renderScreen();
+      await screen.findByRole("heading", { name: "Zulu" });
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
   });
 });
