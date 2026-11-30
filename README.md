@@ -2,7 +2,7 @@
 
 LEXI is a local-first multilingual vocabulary workspace for Chinese, Japanese, and Korean. Live data lives in IndexedDB, backups are versioned JSON, and enrichment happens through an explicit copy/paste boundary rather than a model API.
 
-A [Nanashi Inventions](https://nanashi-inventions.vercel.app) product. Story and screenshots: [LEXI on Nanashi Inventions](https://nanashi-inventions.vercel.app/inventions/lexi).
+A [Nanashi Inventions](https://nanashiinventions.com) product. Story and screenshots: [LEXI on Nanashi Inventions](https://nanashiinventions.com/inventions/lexi).
 
 ## Table of Contents
 
