@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { LexiDatabase } from "@/application/repositories";
 import { openLexiDatabase } from "@/infrastructure/indexeddb/database";
 import { withReadCache } from "@/infrastructure/indexeddb/read-cache";
+import { requestPersistentStorage } from "@/lib/persistent-storage";
 
 export type DatabaseState =
   | { status: "opening"; db: null; error: null | string }
@@ -77,6 +78,8 @@ export function DatabaseProvider({ children, databaseName }: DatabaseProviderPro
           },
         };
         setState({ status: "ready", db: notifying, error: null });
+        // Ask the browser not to evict the words; it does not block opening.
+        void requestPersistentStorage();
       })
       .catch((error: unknown) => {
         if (cancelled) return;
