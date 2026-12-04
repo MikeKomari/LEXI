@@ -181,6 +181,23 @@ export function VocabularyScreen() {
 
   useEffect(() => onFocusRequest("search", () => searchRef.current?.focus()), []);
 
+  /*
+   * On narrow screens the panel opens over the list. The sheet scrolls on its
+   * own (not .scroll-area, which phones turn off so the page scrolls instead),
+   * and the page behind is held still, so a swipe moves the word details and
+   * never the list underneath.
+   */
+  const sheetOpen = !wide && db !== null && selectedId !== null;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [sheetOpen]);
+
   // "/" jumps to search; Escape closes the panel.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -595,7 +612,7 @@ export function VocabularyScreen() {
                     exit={{ opacity: 0 }}
                   />
                   <motion.div
-                    className="app-window surface-glass scroll-area relative h-full w-full max-w-[440px] !rounded-r-none !m-0"
+                    className="app-window surface-glass relative h-full w-full max-w-[440px] overflow-y-auto overscroll-contain !rounded-r-none !m-0"
                     initial={{ x: 40, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: 40, opacity: 0 }}

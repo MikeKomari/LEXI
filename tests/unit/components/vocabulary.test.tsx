@@ -65,6 +65,33 @@ function renderScreen() {
 }
 
 describe("the vocabulary screen", () => {
+  it("on a phone, opens the word as a sheet that scrolls on its own and holds the list still", async () => {
+    const wideMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const user = userEvent.setup();
+      renderScreen();
+
+      await user.click(await screen.findByRole("button", { name: /学生/ }));
+      const sheet = await screen.findByRole("dialog", { name: "Word details" });
+      const scroller = sheet.querySelector(".overflow-y-auto");
+      expect(scroller).not.toBeNull();
+      // .scroll-area stops scrolling below 768 px, which left the sheet stuck on phones.
+      expect(scroller!.classList.contains("scroll-area")).toBe(false);
+      expect(document.documentElement.style.overflow).toBe("hidden");
+
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(document.documentElement.style.overflow).toBe(""));
+    } finally {
+      window.matchMedia = wideMatchMedia;
+    }
+  });
+
   it("opens a word in the side panel and closes it with Escape", async () => {
     const user = userEvent.setup();
     renderScreen();
