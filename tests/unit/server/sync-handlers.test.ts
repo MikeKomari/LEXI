@@ -2,6 +2,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleRegister, type AuthDeps } from "@/server/auth-handlers";
 import {
+  ACCEPT_GZIP_HEADER,
   BASE_REVISION_HEADER,
   MAX_STORED_GZIP_BYTES,
   MAX_UPLOAD_BYTES,
@@ -74,11 +75,23 @@ describe("sync routes", () => {
     expect(stored.status).toBe(200);
     expect(await stored.json()).toEqual({ revision: 1 });
 
-    const response = await handlePull(pull("", { "accept-encoding": "gzip, br" }), deps);
-    expect(response.headers.get("content-encoding")).toBe("gzip");
+    const response = await handlePull(pull("", { [ACCEPT_GZIP_HEADER]: "1", "accept-encoding": "gzip, br" }), deps);
+    // A gzip file, not Content-Encoding: the framework would compress an encoded JSON reply a second time.
+    expect(response.headers.get("content-type")).toBe("application/gzip");
+    expect(response.headers.get("content-encoding")).toBeNull();
     const body = JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8"));
     expect(body.revision).toBe(1);
     expect(body.snapshot.concepts).toEqual(concepts);
+  });
+
+  it("sends plain JSON to a browser that cannot unzip, whatever Accept-Encoding says", async () => {
+    const concepts = Array.from({ length: 40 }, (_, index) => ({ ...CONCEPT, id: `cpt_${index}` }));
+    await handlePush(push(JSON.stringify({ ...BACKUP, concepts }), "0"), deps);
+
+    const response = await handlePull(pull("", { "accept-encoding": "gzip, br" }), deps);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect((await response.json()).snapshot.concepts).toEqual(concepts);
   });
 
   it("sends only the revision when the device already holds it", async () => {

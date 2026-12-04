@@ -12,6 +12,14 @@ import { crossOriginResponse, errorResponse, isSameOrigin, json, readLimited } f
  */
 
 export const BASE_REVISION_HEADER = "x-lexi-base-revision";
+/**
+ * Sent by a browser that can unzip a download itself (DecompressionStream).
+ * The pull then answers as an application/gzip file rather than with
+ * Content-Encoding: gzip, because Next.js and hosting platforms compress
+ * JSON responses again on the way out and the browser only undoes one layer.
+ * Files of type application/gzip are left alone.
+ */
+export const ACCEPT_GZIP_HEADER = "x-lexi-accept-gzip";
 /** Below Vercel's 4.5 MB request limit. Uploads are gzipped, so this holds a large vocabulary. */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 /**
@@ -36,7 +44,9 @@ function notSignedIn(): Response {
  * The stored copy, or only its revision when `?known=` already matches it.
  * The JSON text from the database is spliced in rather than parsed and
  * re-serialised, and gzipped here because Vercel caps function responses at
- * 4.5 MB before its own compression runs.
+ * 4.5 MB before its own compression runs. It goes out as an application/gzip
+ * file, never with Content-Encoding: gzip, which the framework would gzip a
+ * second time (see ACCEPT_GZIP_HEADER).
  */
 export async function handlePull(request: Request, deps: AuthDeps): Promise<Response> {
   const account = await currentAccount(request, deps);
@@ -50,13 +60,11 @@ export async function handlePull(request: Request, deps: AuthDeps): Promise<Resp
     snapshot.data === undefined
       ? JSON.stringify({ revision: snapshot.revision })
       : `{"revision":${snapshot.revision},"snapshot":${snapshot.data}}`;
-  const headers: Record<string, string> = { "content-type": "application/json", "cache-control": "no-store" };
-  const acceptsGzip = /\bgzip\b/.test(request.headers.get("accept-encoding") ?? "");
-  if (acceptsGzip && body.length > 1024) {
-    headers["content-encoding"] = "gzip";
-    return new Response(gzipSync(body), { headers });
+  const cacheControl = { "cache-control": "no-store" };
+  if (request.headers.get(ACCEPT_GZIP_HEADER) === "1" && body.length > 1024) {
+    return new Response(gzipSync(body), { headers: { ...cacheControl, "content-type": "application/gzip" } });
   }
-  return new Response(body, { headers });
+  return new Response(body, { headers: { ...cacheControl, "content-type": "application/json" } });
 }
 
 async function readUpload(request: Request): Promise<{ ok: true; text: string } | { ok: false; response: Response }> {

@@ -105,14 +105,29 @@ async function compress(text: string): Promise<{ body: BodyInit; type: string }>
   return { body: await new Response(stream).blob(), type: "application/gzip" };
 }
 
+/** Sent only where the browser can unzip a download; the server then answers with an application/gzip file. */
+function canUnzip(): boolean {
+  return typeof DecompressionStream !== "undefined";
+}
+
+/** Reads a pull: a gzip file (unzipped here) or plain JSON, whichever the server chose. */
+async function readSnapshot(response: Response): Promise<RemoteSnapshot> {
+  if (!(response.headers.get("content-type") ?? "").startsWith("application/gzip")) {
+    return (await response.json()) as RemoteSnapshot;
+  }
+  if (!response.body || !canUnzip()) throw new AccountServerError("This browser cannot unzip the synced words.");
+  const text = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
+  return JSON.parse(text) as RemoteSnapshot;
+}
+
 export function httpSyncRemote(): SyncRemote {
   return {
     async pull(knownRevision) {
       const query = knownRevision === null ? "" : `?known=${knownRevision}`;
-      const response = await send(`/api/sync${query}`);
+      const response = await send(`/api/sync${query}`, canUnzip() ? { headers: { "x-lexi-accept-gzip": "1" } } : {});
       if (response.status === 401) throw new SessionExpiredError();
       if (!response.ok) throw new AccountServerError((await readError(response)).error?.message);
-      return (await response.json()) as RemoteSnapshot;
+      return readSnapshot(response);
     },
 
     async push(backup, baseRevision) {
