@@ -1,5 +1,6 @@
 import type { AuthDeps } from "./auth-handlers";
 import { DatabaseNotConfiguredError, database } from "./db";
+import { catenaAudit } from "./audit-catena";
 import { errorResponse } from "./http";
 import { postgresStore } from "./postgres-store";
 
@@ -14,6 +15,7 @@ export function authDeps(): AuthDeps {
   return {
     store: postgresStore(database()),
     signupCode: process.env.LEXI_SIGNUP_CODE || undefined,
+    audit: catenaAudit,
   };
 }
 

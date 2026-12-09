@@ -128,7 +128,8 @@ export function AccountDialog({ onDone }: AccountDialogProps) {
               </h2>
               <p className="text-[length:var(--text-label)] text-[var(--color-ink-muted)]">
                 An account keeps your words in step across your devices. Without one, LEXI keeps working from this
-                browser as before.
+                browser as before. Sign-ups, log-ins and log-outs are kept in a security log with your IP address and
+                browser name; your words never are.
               </p>
             </div>
 
