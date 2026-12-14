@@ -83,6 +83,69 @@ export async function buildEnrichmentPrompt(
   });
 }
 
+export type FillInWord = {
+  conceptId: EntityId;
+  /** The word's Chinese entry, which the prompt shows and enrichment keeps as it is. */
+  zh: LanguageEntry;
+  /** Languages the word has no live entry for yet. */
+  missing: LanguageCode[];
+};
+
+const FILL_IN_LANGUAGES: readonly LanguageCode[] = ["ja", "ko"];
+
+/**
+ * Words among `conceptIds` that have a Chinese entry but no Japanese or no
+ * Korean one, in the order given (TSD D-040).
+ */
+export async function wordsMissingLanguages(db: LexiDatabase, conceptIds: readonly EntityId[]): Promise<FillInWord[]> {
+  const [concepts, entries] = await db.read((stores) => Promise.all([stores.concepts.all(), stores.languageEntries.all()]));
+  const live = new Set(concepts.map((concept) => concept.id));
+  const byConcept = new Map<EntityId, Map<LanguageCode, LanguageEntry>>();
+  for (const entry of entries) {
+    if (entry.archivedAt !== undefined || !live.has(entry.conceptId)) continue;
+    const owned = byConcept.get(entry.conceptId) ?? new Map<LanguageCode, LanguageEntry>();
+    if (!owned.has(entry.language)) owned.set(entry.language, entry);
+    byConcept.set(entry.conceptId, owned);
+  }
+  const words: FillInWord[] = [];
+  for (const conceptId of new Set(conceptIds)) {
+    const owned = byConcept.get(conceptId);
+    const zh = owned?.get("zh");
+    if (!owned || !zh) continue;
+    const missing = FILL_IN_LANGUAGES.filter((language) => !owned.has(language));
+    if (missing.length > 0) words.push({ conceptId, zh, missing });
+  }
+  return words;
+}
+
+/**
+ * The enrichment prompt for words you already have. Each word is sent under
+ * its concept id; applying the reply adds only what the word lacks, so your
+ * Chinese entry and its review history stay as they are, and sentences or
+ * links it already has are not repeated (TSD D-040).
+ */
+export async function buildFillInPrompt(db: LexiDatabase, words: readonly FillInWord[]): Promise<DomainResult<EnrichmentPrompt>> {
+  if (words.length === 0) {
+    return fail([issue("LEXI-JSON-001", "enrichment.items", "Every word here already has Japanese and Korean.")]);
+  }
+  const entries = await db.read((stores) => stores.languageEntries.all());
+  const names: Record<LanguageCode, string> = { zh: "Chinese", ja: "Japanese", ko: "Korean" };
+  const items: EnrichmentPromptItem[] = words.map((word) => ({
+    captureId: word.conceptId,
+    sourceText: word.zh.writtenForm,
+    language: "zh",
+    notes: [
+      `Already in my vocabulary: ${[word.zh.reading, word.zh.meaning].filter(Boolean).join(", ")}.`,
+      `Missing: ${word.missing.map((language) => names[language]).join(" and ")}. Those matter most; example sentences in any language are welcome.`,
+    ].join(" "),
+    tags: [],
+  }));
+  const known = [...new Set(entries.filter((entry) => entry.language === "zh").map((entry) => entry.writtenForm))]
+    .sort()
+    .slice(0, KNOWN_WORDS_IN_PROMPT);
+  return ok({ text: buildPromptText(items, known), itemCount: items.length, captureIds: items.map((item) => item.captureId) });
+}
+
 export type EnrichmentPreview = {
   resultCount: number;
   conceptCount: number;
@@ -155,7 +218,23 @@ export type EnrichmentApplied = {
   capturesConverted: number;
   /** Words added to the lists their captures named (TSD D-035). */
   listMemberships: number;
+  /** Words you already had that this batch filled in (TSD D-040). */
+  wordsCompleted: number;
+  /** Example sentences left out because the entry already had them. */
+  examplesSkipped: number;
+  /** Links left out because the two words were already linked that way. */
+  linksSkipped: number;
 };
+
+/** Two sentences count as the same when they differ only in spacing. */
+function sameSentence(text: string): string {
+  return text.normalize("NFC").replace(/\s+/g, "").trim();
+}
+
+/** One key for a link between two words, whichever way round it was stored. */
+function linkKey(a: EntityId, b: EntityId, type: string): string {
+  return a < b ? `${a}|${b}|${type}` : `${b}|${a}|${type}`;
+}
 
 export async function applyEnrichment(
   db: LexiDatabase,
@@ -204,10 +283,26 @@ export async function applyEnrichment(
     }
 
     const nextExamplePosition = new Map<EntityId, number>();
+    // Sentences each entry already has, so enriching a word again never repeats one.
+    const exampleTexts = new Map<EntityId, Set<string>>();
     for (const example of await stores.examples.all({ includeArchived: true })) {
       const next = Math.max(nextExamplePosition.get(example.languageEntryId) ?? 0, example.position + 1);
       nextExamplePosition.set(example.languageEntryId, next);
+      if (example.archivedAt === undefined) {
+        const texts = exampleTexts.get(example.languageEntryId) ?? new Set<string>();
+        texts.add(sameSentence(example.text));
+        exampleTexts.set(example.languageEntryId, texts);
+      }
     }
+
+    // Links that already exist, either way round, so the same link is never stored twice.
+    const linkKeys = new Set<string>();
+    for (const relationship of await stores.relationships.all()) {
+      linkKeys.add(linkKey(relationship.sourceConceptId, relationship.targetConceptId, relationship.type));
+    }
+    let examplesSkipped = 0;
+    let linksSkipped = 0;
+    let wordsCompleted = 0;
 
     const adoptedConcepts = new Map<EntityId, Concept>();
 
@@ -254,44 +349,12 @@ export async function applyEnrichment(
       return created;
     }
 
-    for (const result of response.results) {
-      const capture = capturesById.get(result.captureId);
-      if (!capture) {
-        issues.push(
-          issue(
-            "LEXI-REF-001",
-            `enrichment.results.${result.captureId}`,
-            `No capture item with id "${result.captureId}".`,
-          ),
-        );
-        continue;
-      }
-
-      const zhEntry = result.entries.find((entry) => entry.language === "zh");
-      const label = result.label?.trim() || zhEntry?.writtenForm.trim() || capture.sourceText;
-
-      const zhForm = zhEntry?.writtenForm.trim();
-      let concept = zhForm ? zhFormIndex.get(zhForm) : undefined;
-
-      if (!concept) {
-        const placeholder =
-          (zhForm ? placeholderIndex.get(zhForm.toLowerCase()) : undefined) ??
-          placeholderIndex.get(label.toLowerCase());
-        if (placeholder) {
-          // Adopted: it stops being a placeholder and takes the real label.
-          for (const [key, value] of placeholderIndex) if (value.id === placeholder.id) placeholderIndex.delete(key);
-          const adopted = { ...placeholder, label, tags: normalizeTags(result.tags ?? capture.tags), updatedAt: at };
-          conceptById.set(adopted.id, adopted);
-          const pending = newConcepts.findIndex((item) => item.id === adopted.id);
-          if (pending >= 0) newConcepts[pending] = adopted;
-          else adoptedConcepts.set(adopted.id, adopted);
-          concept = adopted;
-        }
-      }
-
-      concept ??= createConcept(label, result.tags ?? capture.tags, "", `concepts.${label}`);
-      if (!concept) continue;
-
+    /**
+     * Adds a result's entries, examples and links to a concept. Languages the
+     * concept already has keep their entry and review history; only examples
+     * and links it does not already have are added.
+     */
+    function addToConcept(result: EnrichmentResult, concept: Concept, label: string): void {
       const owned = liveEntryLanguages.get(concept.id) ?? new Map<LanguageCode, LanguageEntry>();
 
       const entriesByLanguage = new Map<LanguageCode, LanguageEntry>();
@@ -356,6 +419,16 @@ export async function applyEnrichment(
           continue;
         }
 
+        // A sentence this entry already has, stored or earlier in this batch, is not repeated.
+        const texts = exampleTexts.get(host.id) ?? new Set<string>();
+        const key = sameSentence(example.text);
+        if (texts.has(key)) {
+          examplesSkipped += 1;
+          continue;
+        }
+        texts.add(key);
+        exampleTexts.set(host.id, texts);
+
         // Continue after examples already stored or added earlier in this batch.
         const position = nextExamplePosition.get(host.id) ?? 0;
         nextExamplePosition.set(host.id, position + 1);
@@ -387,6 +460,12 @@ export async function applyEnrichment(
         const target = resolveTarget(relationship.targetWrittenForm, relationship.targetMeaning?.trim() ?? "");
         if (!target) continue;
         if (target.id === concept.id) continue;
+        const key = linkKey(concept.id, target.id, relationship.type);
+        if (linkKeys.has(key)) {
+          linksSkipped += 1;
+          continue;
+        }
+        linkKeys.add(key);
 
         const parsed = validate(
           relationshipSchema,
@@ -409,6 +488,54 @@ export async function applyEnrichment(
         }
         newRelationships.push(parsed.value);
       }
+    }
+
+    for (const result of response.results) {
+      const capture = capturesById.get(result.captureId);
+      // A word you already have, sent to fill in missing languages (TSD D-040).
+      const existingWord = capture ? undefined : conceptById.get(result.captureId);
+      if (!capture && existingWord && existingWord.archivedAt === undefined && liveEntryLanguages.has(existingWord.id)) {
+        wordsCompleted += 1;
+        addToConcept(result, existingWord, existingWord.label);
+        continue;
+      }
+      if (!capture) {
+        issues.push(
+          issue(
+            "LEXI-REF-001",
+            `enrichment.results.${result.captureId}`,
+            `No capture item with id "${result.captureId}".`,
+          ),
+        );
+        continue;
+      }
+
+      const zhEntry = result.entries.find((entry) => entry.language === "zh");
+      const label = result.label?.trim() || zhEntry?.writtenForm.trim() || capture.sourceText;
+
+      const zhForm = zhEntry?.writtenForm.trim();
+      let concept = zhForm ? zhFormIndex.get(zhForm) : undefined;
+
+      if (!concept) {
+        const placeholder =
+          (zhForm ? placeholderIndex.get(zhForm.toLowerCase()) : undefined) ??
+          placeholderIndex.get(label.toLowerCase());
+        if (placeholder) {
+          // Adopted: it stops being a placeholder and takes the real label.
+          for (const [key, value] of placeholderIndex) if (value.id === placeholder.id) placeholderIndex.delete(key);
+          const adopted = { ...placeholder, label, tags: normalizeTags(result.tags ?? capture.tags), updatedAt: at };
+          conceptById.set(adopted.id, adopted);
+          const pending = newConcepts.findIndex((item) => item.id === adopted.id);
+          if (pending >= 0) newConcepts[pending] = adopted;
+          else adoptedConcepts.set(adopted.id, adopted);
+          concept = adopted;
+        }
+      }
+
+      concept ??= createConcept(label, result.tags ?? capture.tags, "", `concepts.${label}`);
+      if (!concept) continue;
+
+      addToConcept(result, concept, label);
 
       convertedCaptures.push({
         ...capture,
@@ -458,6 +585,9 @@ export async function applyEnrichment(
       reviewStates: newStates.length,
       capturesConverted: convertedCaptures.length,
       listMemberships,
+      wordsCompleted,
+      examplesSkipped,
+      linksSkipped,
     });
   });
 }

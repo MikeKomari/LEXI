@@ -17,15 +17,11 @@ import {
 } from "@/application/enrichment";
 import { listCaptureItems } from "@/application/capture";
 import {
+  extractJsonText as extractJson,
   formatEnrichmentIssues,
   parseEnrichmentResponse,
   type EnrichmentResponse,
 } from "@/domain/enrichment";
-
-function extractJson(value: string): string {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(value);
-  return (fenced?.[1] ?? value).trim();
-}
 
 export function EnrichmentScreen() {
   const { db, status, error } = useLexiDatabase();

@@ -8,6 +8,7 @@ import { IconButton } from "../ui/IconButton";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
 import { WordPackDisclosure } from "../packs/WordPackDisclosure";
+import { FillInLanguages } from "./FillInLanguages";
 import {
   addToList,
   archiveList,
@@ -425,6 +426,8 @@ function ListDetailCard({
         )}
         <PasteWords db={db} listId={listId} />
       </div>
+
+      {detail.members.length > 0 && <FillInLanguages db={db} listId={listId} />}
 
       {detail.members.length === 0 ? (
         <p className="card-sub">

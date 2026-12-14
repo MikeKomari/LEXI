@@ -346,6 +346,12 @@ export function parseEnrichmentResponse(
   });
 }
 
+/** The JSON inside an AI reply, which often wraps it in a ```json fence. */
+export function extractJsonText(value: string): string {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(value);
+  return (fenced?.[1] ?? value).trim();
+}
+
 export function formatEnrichmentIssues(issues: readonly DomainIssue[]): string[] {
   return issues.map((entry) => `${entry.code} at ${entry.path}: ${entry.message}`);
 }

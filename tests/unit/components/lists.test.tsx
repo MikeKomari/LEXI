@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
-import { createList } from "@/application/lists";
+import { addToList, createList } from "@/application/lists";
 import { ListsScreen } from "@/components/lists/ListsScreen";
 import { deleteLexiDatabase, openLexiDatabase } from "@/infrastructure/indexeddb/database";
 
@@ -183,5 +183,78 @@ describe("the lists screen", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("fills in Japanese and Korean for a list's words through a pasted AI reply", async () => {
+    const db = await openLexiDatabase({ name: databaseName });
+    const list = await createList(db, { name: "Drinks" });
+    if (!list.ok) throw new Error("could not create list");
+    await addToList(db, list.value.id, ["cpt_tea"]);
+    db.close();
+
+    const user = userEvent.setup();
+    renderScreen();
+    await user.click(await screen.findByRole("button", { name: /Add Japanese & Korean \(1 word missing\)/ }));
+    await user.click(screen.getByRole("button", { name: "Copy the prompt for 1 word" }));
+    expect((screen.getByLabelText("Prompt for the AI tool") as HTMLTextAreaElement).value).toContain("id: cpt_tea");
+
+    await user.click(screen.getByLabelText("The AI's reply"));
+    await user.paste(
+      JSON.stringify({
+        format: "lexi-enrichment",
+        schemaVersion: 1,
+        results: [
+          {
+            captureId: "cpt_tea",
+            entries: [
+              { language: "ja", writtenForm: "お茶", reading: "おちゃ", meaning: "tea" },
+              { language: "ko", writtenForm: "차", reading: "cha", meaning: "tea" },
+            ],
+          },
+        ],
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Check" }));
+    await user.click(await screen.findByRole("button", { name: "Add 2 Japanese and Korean entries" }));
+
+    await screen.findByText(/Filled in 1 word: 2 new entries.*This list is complete/);
+    await screen.findByText("お茶");
+  });
+
+  it("offers all the missing words or the next 100 when there are more than 100", async () => {
+    const db = await openLexiDatabase({ name: databaseName });
+    const ids: string[] = [];
+    await db.run(async (stores) => {
+      for (let index = 0; index < 101; index += 1) {
+        const id = `cpt_many_${index}`;
+        ids.push(id);
+        await stores.concepts.put({ id, label: id, notes: "", tags: [], createdAt: AT, updatedAt: AT });
+        await stores.languageEntries.put({
+          id: `ent_${id}`,
+          conceptId: id,
+          language: "zh",
+          writtenForm: String.fromCodePoint(0x4e00 + index),
+          reading: "",
+          meaning: "",
+          notes: "",
+          createdAt: AT,
+          updatedAt: AT,
+        });
+      }
+    });
+    const list = await createList(db, { name: "Big" });
+    if (!list.ok) throw new Error("could not create list");
+    await addToList(db, list.value.id, ids);
+    db.close();
+
+    const user = userEvent.setup();
+    renderScreen();
+    await user.click(await screen.findByRole("button", { name: /Add Japanese & Korean \(101 words missing\)/ }));
+    expect(screen.getByRole("radio", { name: "Next 100" })).toHaveProperty("checked", true);
+    screen.getByRole("button", { name: "Copy the prompt for 100 words" });
+
+    await user.click(screen.getByRole("radio", { name: "All 101" }));
+    screen.getByRole("button", { name: "Copy the prompt for 101 words" });
+    screen.getByText(/A long reply can be cut off/);
   });
 });
