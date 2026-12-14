@@ -52,6 +52,8 @@ export type RelationshipView = {
   outgoing: boolean;
   other: Concept | undefined;
   otherForms?: string[];
+  /** The stored reading of the other concept's Chinese entry, when it has one. */
+  otherReading?: string;
 };
 
 export type ConceptDetail = {
@@ -212,12 +214,16 @@ export async function getConceptDetail(
 
     const conceptById = new Map(allConcepts.map((item) => [item.id, item] as const));
     const formsByConcept = new Map<EntityId, string[]>();
+    const zhReadingByConcept = new Map<EntityId, string>();
     // Chinese first, so a linked word is shown in its Chinese form wherever it has one.
     const byLanguage = [...allEntries].sort((a, b) => LANGUAGE_RANK[a.language] - LANGUAGE_RANK[b.language]);
     for (const entry of byLanguage) {
       const forms = formsByConcept.get(entry.conceptId) ?? [];
       if (!forms.includes(entry.writtenForm)) forms.push(entry.writtenForm);
       formsByConcept.set(entry.conceptId, forms);
+      if (entry.language === "zh" && entry.reading && !zhReadingByConcept.has(entry.conceptId)) {
+        zhReadingByConcept.set(entry.conceptId, entry.reading);
+      }
     }
 
     // A self-link would appear in both lists, so collect by id.
@@ -252,6 +258,7 @@ export async function getConceptDetail(
           outgoing: isOutgoing,
           other,
           otherForms: formsByConcept.get(otherId) ?? [],
+          otherReading: zhReadingByConcept.get(otherId) ?? "",
         };
       }),
     };

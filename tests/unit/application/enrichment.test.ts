@@ -681,4 +681,30 @@ describe("matching words to concepts", () => {
     const positions = (await db.run((stores) => stores.examples.all())).map((example) => example.position).sort();
     expect(positions).toEqual([0, 1, 2]);
   });
+
+  it("keeps the pinyin of a Chinese example and ignores one sent for another language", async () => {
+    const entries = [
+      { language: "zh", writtenForm: "功能", reading: "gōngnéng", meaning: "function" },
+      { language: "ja", writtenForm: "機能", reading: "きのう", meaning: "function" },
+    ];
+    await enrich("功能", {
+      label: "function",
+      entries,
+      examples: [
+        { language: "zh", text: "这个软件有很多功能。", reading: " Zhège ruǎnjiàn yǒu hěn duō gōngnéng. " },
+        { language: "ja", text: "便利な機能です。", reading: "bogus" },
+      ],
+    });
+    const examples = await db.run((stores) => stores.examples.all());
+    const zh = examples.find((example) => example.text.startsWith("这个"));
+    const ja = examples.find((example) => example.text.startsWith("便利"));
+    expect(zh?.reading).toBe("Zhège ruǎnjiàn yǒu hěn duō gōngnéng.");
+    expect(ja && "reading" in ja).toBe(false);
+  });
+
+  it("asks for the pinyin of Chinese example sentences", async () => {
+    const captures = await seedCaptures(["功能"]);
+    const result = await buildEnrichmentPrompt(db, [captures[0]!.id]);
+    expect(result.ok && result.value.text).toMatch(/zh only: the whole sentence in Hanyu Pinyin/);
+  });
 });

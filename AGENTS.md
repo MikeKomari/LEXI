@@ -31,6 +31,7 @@ LEXI is a local-first multilingual vocabulary workspace. It is designed for pers
 - Track mastery and spaced repetition independently for every language entry. A strong Chinese result must not mark the Japanese or Korean entry mastered.
 - Model word relationships as typed, first-class data. Lists and tables stay the primary way to browse. A per-word radial graph in the word detail panel is approved (TSD D-022); a whole-network graph is still deferred.
 - Use HSK 3.0 (nine levels, GF 0025-2021) as the reference standard for Chinese levels; HSK 2.0 is not supported. Name lists `HSK 3.0 Level N` and tags `hsk3-N`, holding the words new at that level (TSD D-036). LEXI is personal, so word-list licensing is not a constraint until a public release. LEXI ships the HSK 3.0 levels as bundled word packs (TSD D-037); rebuild them with `scripts/build-hsk-packs.mjs`, never fetch word data at runtime.
+- Show pinyin for Chinese example sentences and linked words. Use the pinyin enrichment supplied; where there is none, LEXI generates it offline with the bundled `pinyin-pro` library (TSD D-039). This is pronunciation only, not the deferred dictionary lookup.
 - Treat the existing 17-column CSV as a migration source. Preserve unknown legacy values instead of silently discarding them.
 - Keep the architecture personal-first and public-ready: domain logic must not depend on a particular user interface, while privacy and sharing boundaries remain explicit.
 

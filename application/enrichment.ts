@@ -366,6 +366,7 @@ export async function applyEnrichment(
             id: createId("example", options.idSource),
             languageEntryId: host.id,
             text: example.text.trim(),
+            ...(host.language === "zh" && example.reading?.trim() ? { reading: example.reading.trim() } : {}),
             translation: example.translation?.trim() ?? "",
             notes: example.notes?.trim() ?? "",
             position,

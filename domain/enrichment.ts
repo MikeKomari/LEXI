@@ -54,6 +54,7 @@ export const ENRICHMENT_RESPONSE_SHAPE = `{
         {
           "language": "zh",
           "text": "a sentence using the word",
+          "reading": "the sentence in pinyin with tone marks, for zh only",
           "translation": "its English translation",
           "notes": "optional"
         }
@@ -126,6 +127,9 @@ REQUIRED FOR EVERY WORD
    At least one sentence for each language you gave an entry for, and no more than five in total. Each example needs:
      language      zh, ja or ko
      text          the sentence, in that language
+     reading       zh only: the whole sentence in Hanyu Pinyin with tone marks, words
+                   written together, for example Zhège ruǎnjiàn yǒu hěn duō gōngnéng.
+                   Leave it out for ja and ko.
      translation   an English translation
      notes         optional
 
@@ -193,6 +197,7 @@ const entrySchema = z.object({
 const exampleSchema = z.object({
   language: z.custom<LanguageCode>(isLanguageCode, { message: "Unsupported language code" }),
   text: modelRequiredText,
+  reading: modelOptionalText,
   translation: modelOptionalText,
   notes: modelOptionalText,
 });

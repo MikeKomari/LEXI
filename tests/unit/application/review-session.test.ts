@@ -160,7 +160,9 @@ describe("a review session", () => {
 
     const queue = await listReviewQueue(db, {}, { clock });
     const byEntry = new Map(queue.map((item) => [item.entry.id, item.links]));
-    expect(byEntry.get("ent_ja")).toEqual([{ type: "contrast", typeLabel: "Contrast", form: "コーヒー", label: "coffee" }]);
+    expect(byEntry.get("ent_ja")).toEqual([
+      { type: "contrast", typeLabel: "Contrast", form: "コーヒー", formLanguage: "ja", reading: "", label: "coffee" },
+    ]);
     expect(byEntry.get("ent_ko")?.[0]?.form).toBe("咖啡");
     expect(byEntry.get("ent_coffee_zh")?.[0]?.form).toBe("茶");
   });

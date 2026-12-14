@@ -183,6 +183,94 @@ describe("the review screen", () => {
     await waitFor(() => expect(screen.getByLabelText("blank").textContent).toBe("茶"));
   });
 
+  it("shows pinyin for linked words and the example on the back of the card", async () => {
+    await seed(["功能", "软件"]);
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run(async (stores) => {
+      await stores.languageEntries.put({
+        id: "ent_软件",
+        conceptId: "cpt_软件",
+        language: "zh",
+        writtenForm: "软件",
+        reading: "ruǎnjiàn",
+        meaning: "software",
+        notes: "",
+        createdAt: AT,
+        updatedAt: AT,
+      });
+      // A link placeholder: no entry yet, so its pinyin is generated.
+      await stores.concepts.put({ id: "cpt_特性", label: "特性", notes: "", tags: [], createdAt: AT, updatedAt: AT });
+      for (const [id, target] of [["rel_1", "cpt_软件"], ["rel_2", "cpt_特性"]] as const) {
+        await stores.relationships.put({
+          id,
+          sourceConceptId: "cpt_功能",
+          targetConceptId: target,
+          type: "related",
+          direction: "symmetric",
+          note: "",
+          createdAt: AT,
+          updatedAt: AT,
+        });
+      }
+      await stores.examples.put({
+        id: "exm_1",
+        languageEntryId: "ent_功能",
+        text: "这个软件有很多功能。",
+        translation: "This software has many features.",
+        notes: "",
+        position: 0,
+        createdAt: AT,
+        updatedAt: AT,
+      });
+    });
+    db.close();
+    window.localStorage.setItem("lexi-review-preferences", JSON.stringify({ direction: "recognise" }));
+    const user = userEvent.setup();
+    renderReview();
+
+    // Find the 功能 card, whose back carries the links and the example.
+    await screen.findByText(/Card 1 of/);
+    while (!screen.queryByText("功能", { selector: "span.select-none" })) {
+      await user.click(screen.getByRole("button", { name: "Show answer" }));
+      await user.keyboard("3");
+    }
+    expect(screen.queryByText("Zhè ge ruǎn jiàn yǒu hěn duō gōng néng.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+
+    expect(await screen.findByText("ruǎnjiàn")).toBeDefined();
+    expect(await screen.findByText("tèxìng")).toBeDefined();
+    const sentence = await screen.findByText("Zhè ge ruǎn jiàn yǒu hěn duō gōng néng.");
+    expect(sentence.getAttribute("title")).toMatch(/worked out by LEXI/);
+  });
+
+  it("prefers the example's stored pinyin and holds it back until a context card is flipped", async () => {
+    await seed(["茶"]);
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run((stores) =>
+      stores.examples.put({
+        id: "exm_1",
+        languageEntryId: "ent_茶",
+        text: "我要一杯茶。",
+        reading: "Wǒ yào yì bēi chá.",
+        translation: "I would like a cup of tea.",
+        notes: "",
+        position: 0,
+        createdAt: AT,
+        updatedAt: AT,
+      }),
+    );
+    db.close();
+    window.localStorage.setItem("lexi-review-preferences", JSON.stringify({ direction: "context" }));
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("I would like a cup of tea.");
+    expect(screen.queryByText("Wǒ yào yì bēi chá.")).toBeNull();
+    await user.keyboard(" ");
+    const reading = await screen.findByText("Wǒ yào yì bēi chá.");
+    expect(reading.getAttribute("title")).toBeNull();
+  });
+
   it("brings in no more new cards than the daily setting allows", async () => {
     await seed(["茶", "水", "饭"]);
     window.localStorage.setItem("lexi-review-preferences", JSON.stringify({ newPerDay: 2 }));

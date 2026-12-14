@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Chip } from "../ui/Chip";
+import { Pinyin } from "../Pinyin";
 import { Icon } from "../ui/Icon";
 import { SpeakButton } from "../ui/SpeakButton";
 import { useLiveQuery } from "../useLiveQuery";
@@ -142,6 +143,8 @@ type LinksListProps = {
   onSelect: (conceptId: string) => void;
 };
 
+const LINK_PINYIN = "shrink-0 text-[length:var(--text-caption)] text-[var(--color-ink-muted)]";
+
 /** Typed relationships and shared-character words, as a list under the graph. */
 function LinksList({ detail, onSelect }: LinksListProps) {
   if (detail.relationships.length === 0 && detail.characterLinks.length === 0) {
@@ -170,6 +173,7 @@ function LinksList({ detail, onSelect }: LinksListProps) {
               <span lang="zh-Hans" className="cjk text-[length:var(--text-body)] font-[number:var(--weight-medium)]">
                 {form}
               </span>
+              <Pinyin text={form} stored={view.otherReading} language="zh" kind="word" className={LINK_PINYIN} />
               <span className="min-w-0 flex-1 truncate text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
                 {view.other?.label}
               </span>
@@ -188,6 +192,7 @@ function LinksList({ detail, onSelect }: LinksListProps) {
             <span lang="zh-Hans" className="cjk text-[length:var(--text-body)] font-[number:var(--weight-medium)]">
               {link.forms[0] ?? link.other.label}
             </span>
+            <Pinyin text={link.forms[0] ?? link.other.label} language="zh" kind="word" className={LINK_PINYIN} />
             <span className="min-w-0 flex-1 truncate text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">
               {link.other.label}
             </span>
@@ -569,6 +574,15 @@ export function ConceptPanel({
                     <p lang={host ? LANGUAGE_TAG[host.language] : undefined} className="cjk text-[length:var(--text-body)]">
                       {example.text}
                     </p>
+                    {host && (
+                      <Pinyin
+                        text={example.text}
+                        stored={example.reading}
+                        language={host.language}
+                        kind="sentence"
+                        className="block text-[length:var(--text-caption)] text-[var(--color-ink-muted)]"
+                      />
+                    )}
                     {example.translation && <p className="card-sub">{example.translation}</p>}
                   </div>
                   {host && <SpeakButton text={example.text} language={host.language} />}

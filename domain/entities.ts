@@ -40,6 +40,8 @@ export const exampleSchema = z.object({
   id: requiredText,
   languageEntryId: requiredText,
   text: requiredText,
+  /** Chinese examples only: the sentence in pinyin, when enrichment supplied it. Screens generate it otherwise. */
+  reading: optionalText.optional(),
   translation: optionalText,
   notes: optionalText,
   position: z.number().int().min(0),

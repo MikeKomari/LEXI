@@ -30,6 +30,10 @@ export type ReviewLink = {
   type: string;
   typeLabel: string;
   form: string;
+  /** The language `form` is written in. A link placeholder has no entry yet; its label is the Chinese form. */
+  formLanguage: LanguageCode;
+  /** The stored reading of `form`, or "" when there is none. */
+  reading: string;
   label: string;
 };
 
@@ -144,6 +148,8 @@ export async function listReviewQueue(
           type: relationship.type,
           typeLabel: relationshipLabel(relationship.type),
           form: form?.writtenForm ?? other.label,
+          formLanguage: form?.language ?? "zh",
+          reading: form?.reading ?? "",
           label: other.label,
         });
         if (result.length === MAX_LINKS) break;

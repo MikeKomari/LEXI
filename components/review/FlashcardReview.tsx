@@ -10,6 +10,7 @@ import { SpeakButton } from "../ui/SpeakButton";
 import { SegmentedPills } from "../ui/SegmentedPills";
 import { useLexiDatabase } from "../DatabaseProvider";
 import { useLiveQuery } from "../useLiveQuery";
+import { Pinyin } from "../Pinyin";
 import {
   listReviewQueue,
   rateEntry,
@@ -96,7 +97,7 @@ function SiblingForms({ card }: { card: ReviewQueueItem }) {
 }
 
 /** Related words, so a card is learnt next to its synonyms, contrasts and collocations. */
-function CardLinks({ links, language }: { links: ReviewQueueItem["links"]; language: LanguageCode }) {
+function CardLinks({ links }: { links: ReviewQueueItem["links"] }) {
   if (links.length === 0) return null;
   return (
     <span className="mt-[var(--space-2)] flex flex-wrap justify-center gap-[var(--space-2)]" aria-label="Linked words">
@@ -106,9 +107,16 @@ function CardLinks({ links, language }: { links: ReviewQueueItem["links"]; langu
           className="flex items-baseline gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--color-accent-lavender-soft)] px-[var(--space-3)] py-[var(--space-1)]"
         >
           <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{link.typeLabel}</span>
-          <span lang={LANGUAGE_TAG[language]} className="cjk text-[length:var(--text-label)]">
+          <span lang={LANGUAGE_TAG[link.formLanguage]} className="cjk text-[length:var(--text-label)]">
             {link.form}
           </span>
+          <Pinyin
+            text={link.form}
+            stored={link.reading}
+            language={link.formLanguage}
+            kind="word"
+            className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]"
+          />
           {link.label !== link.form && (
             <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{link.label}</span>
           )}
@@ -118,12 +126,19 @@ function CardLinks({ links, language }: { links: ReviewQueueItem["links"]; langu
   );
 }
 
-function ExampleBox({ example, lang }: { example: Example; lang: string }) {
+function ExampleBox({ example, language }: { example: Example; language: LanguageCode }) {
   return (
     <span className="mt-[var(--space-3)] flex flex-col gap-[var(--space-1)] rounded-[var(--radius-inner)] bg-[var(--color-surface)] p-[var(--space-3)] text-left">
-      <span lang={lang} className="cjk text-[length:var(--text-label)] text-[var(--color-ink)]">
+      <span lang={LANGUAGE_TAG[language]} className="cjk text-[length:var(--text-label)] text-[var(--color-ink)]">
         {example.text}
       </span>
+      <Pinyin
+        text={example.text}
+        stored={example.reading}
+        language={language}
+        kind="sentence"
+        className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]"
+      />
       {example.translation && (
         <span className="text-[length:var(--text-caption)] text-[var(--color-ink-muted)]">{example.translation}</span>
       )}
@@ -169,7 +184,7 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
             {card.entry.reading}
           </span>
         )}
-        {firstExample && <ExampleBox example={firstExample} lang={lang} />}
+        {firstExample && <ExampleBox example={firstExample} language={card.entry.language} />}
       </>
     );
   } else if (direction === "context" && cloze) {
@@ -189,6 +204,16 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
           </span>
           {cloze.cloze.after}
         </span>
+        {/* After the flip only: the sentence's pinyin would read out the missing word. */}
+        {isFlipped && (
+          <Pinyin
+            text={cloze.example.text}
+            stored={cloze.example.reading}
+            language={card.entry.language}
+            kind="sentence"
+            className="max-w-[560px] text-[length:var(--text-label)] text-[var(--color-ink-muted)]"
+          />
+        )}
         {cloze.example.translation && <span className="card-sub">{cloze.example.translation}</span>}
       </>
     );
@@ -220,7 +245,7 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
         <span className="mt-[var(--space-2)]">
           <SiblingForms card={card} />
         </span>
-        {firstExample && <ExampleBox example={firstExample} lang={lang} />}
+        {firstExample && <ExampleBox example={firstExample} language={card.entry.language} />}
       </>
     );
   }
@@ -263,7 +288,7 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
             className="mt-[var(--space-2)] flex flex-col items-center gap-[var(--space-2)]"
           >
             {answer}
-            <CardLinks links={card.links} language={card.entry.language} />
+            <CardLinks links={card.links} />
           </motion.span>
         )}
       </button>
