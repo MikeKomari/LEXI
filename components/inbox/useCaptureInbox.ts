@@ -51,7 +51,23 @@ export function useCaptureInbox() {
   const refresh = useCallback(async () => {
     if (!db) return;
     const ticket = ++latest.current;
-    const items = await listCaptureItems(db, { includeArchived: true });
+    let items: CaptureItem[];
+    try {
+      items = await listCaptureItems(db, { includeArchived: true });
+    } catch (cause) {
+      // A read can fail, for example when the database closes as the screen goes away.
+      // Show it rather than leave it unhandled; an outdated read is simply dropped.
+      if (ticket !== latest.current) return;
+      setIssues([
+        {
+          code: "LEXI-DB-001",
+          path: "captureItems",
+          message: `Could not read the inbox. ${cause instanceof Error ? cause.message : ""}`.trim(),
+        },
+      ]);
+      setLoading(false);
+      return;
+    }
     if (ticket !== latest.current) return;
     setAllItems(items);
     setLoading(false);

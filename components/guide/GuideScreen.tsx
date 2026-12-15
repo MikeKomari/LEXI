@@ -239,49 +239,243 @@ const SHORTCUTS: readonly { keys: string[]; action: string; where: string }[] = 
   { keys: ["1", "2", "3", "4"], action: "Again, Hard, Good, Easy", where: "Review" },
 ];
 
+/** About how many reviews a day each new-card pace settles at. Rough estimates, not measurements. */
+const PACE: readonly { newPerDay: number; reviews: string; minutes: string }[] = [
+  { newPerDay: 10, reviews: "70–100", minutes: "10–15 min" },
+  { newPerDay: 20, reviews: "150–200", minutes: "25–35 min" },
+  { newPerDay: 30, reviews: "220–300", minutes: "40–50 min" },
+];
+
+const RATINGS: readonly { key: string; name: string; meaning: string }[] = [
+  { key: "1", name: "Again", meaning: "You did not know it. Not a failure: it simply comes back sooner." },
+  { key: "2", name: "Hard", meaning: "You got it, but slowly or with effort." },
+  { key: "3", name: "Good", meaning: "You got it normally. Most of your ratings should be this." },
+  { key: "4", name: "Easy", meaning: "Instant. Use it sparingly: it pushes the card far out." },
+];
+
+const TIPS: readonly { title: string; body: ReactNode }[] = [
+  {
+    title: "Go one HSK level at a time, Chinese first",
+    body: (
+      <>
+        Add the level you are at from{" "}
+        <Link href="/lists" className="underline">
+          Lists
+        </Link>{" "}
+        and study only that list. Add the next level once most of its cards are no longer new, not once every word is
+        mastered.
+      </>
+    ),
+  },
+  {
+    title: "Add Japanese and Korean later, not at the same time",
+    body: (
+      <>
+        Learning three new forms of an unknown word at once makes them blur together. Learn the Chinese first. After two
+        or three weeks, when its cards come back days apart, use <em>Add Japanese &amp; Korean</em> on the list. Each
+        language has its own schedule, so this never resets your Chinese.
+      </>
+    ),
+  },
+  {
+    title: "Mix in your own words",
+    body: (
+      <>
+        Words you met in a show, a chat or on a sign stick far better than list words. Capture them in the{" "}
+        <Link href="/inbox" className="underline">
+          Inbox
+        </Link>{" "}
+        with a note of where you saw them, and enrich them in a batch.
+      </>
+    ),
+  },
+  {
+    title: "Move from recognising to producing",
+    body: (
+      <>
+        Start with <em>Recognise</em> cards (see 学习, recall its reading and meaning). Once a level feels easy, switch to{" "}
+        <em>Recall</em> (see the meaning, produce the word), which is what speaking and writing need, and to{" "}
+        <em>Context</em> (fill the gap in a sentence) once examples are added. Turn on <em>Say it aloud</em> and repeat
+        after it. All three are in Review → Session settings.
+      </>
+    ),
+  },
+  {
+    title: "Writing characters: recall first, then check",
+    body: (
+      <>
+        Recognising a character but forgetting how to write it is normal; even native speakers do it. If you want to
+        write, keep paper next to you during <em>Recall</em> cards: write the word from memory first, then flip and check,
+        and rate by whether you wrote it right. Writing it once from memory beats copying it ten times. Spend this effort
+        on common words (HSK 1–3) and on words you actually need to write; for typing, pinyin input is enough.
+      </>
+    ),
+  },
+  {
+    title: "Give tricky words a hook",
+    body: (
+      <>
+        A card becomes tricky after you forget it three times. Once a week, pick <em>Tricky words</em> in Review, open each
+        in Vocabulary, and give it a hook: a note, an example, a link to the word you confuse it with. Or archive the ones
+        you do not need.
+      </>
+    ),
+  },
+];
+
+const ROUTINE: readonly string[] = [
+  "Review the cards that are due first: the number on the Review tab.",
+  "Learn today's new cards.",
+  "Capture any word you met today in the Inbox. One minute.",
+  "Once a week: enrich the Inbox, look at tricky words, download a backup.",
+];
+
+function LearningGuide() {
+  return (
+    <section className="card flex min-w-0 flex-col gap-[var(--space-5)]" aria-labelledby="guide-learning">
+      <header className="flex flex-col gap-[var(--space-1)]">
+        <h2 id="guide-learning" className="card-title">
+          Learn well with LEXI
+        </h2>
+        <p className="card-sub">
+          Small daily reviews, honest ratings, and new words only when you have time for them. The schedule only works if
+          you come back most days.
+        </p>
+      </header>
+
+      <div className="grid gap-[var(--space-5)] md:grid-cols-2">
+        <div className="flex flex-col gap-[var(--space-2)]">
+          <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
+            Set your pace by the minutes you have
+          </h3>
+          <p className="card-sub">
+            Each new card comes back for months, so daily reviews settle at roughly seven to ten times your new cards. These
+            are estimates.
+          </p>
+          <table className="w-full text-left text-[length:var(--text-label)]">
+            <thead className="card-sub">
+              <tr>
+                <th scope="col" className="py-[var(--space-1)] font-normal">
+                  New a day
+                </th>
+                <th scope="col" className="py-[var(--space-1)] font-normal">
+                  Reviews a day
+                </th>
+                <th scope="col" className="py-[var(--space-1)] font-normal">
+                  About
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {PACE.map((row) => (
+                <tr key={row.newPerDay} className="border-t border-[var(--color-surface-inset)]">
+                  <td className="py-[var(--space-1)]">{row.newPerDay}</td>
+                  <td className="py-[var(--space-1)]">{row.reviews}</td>
+                  <td className="py-[var(--space-1)]">{row.minutes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="card-sub">
+            Change it in Review → Session settings. If reviews pile up, lower it. Never skip reviews to add new words: a pile
+            of overdue cards is how people give up.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-[var(--space-2)]">
+          <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">Rate honestly</h3>
+          <dl className="flex flex-col gap-[var(--space-2)]">
+            {RATINGS.map((rating) => (
+              <div key={rating.name} className="flex gap-[var(--space-3)]">
+                <dt className="flex w-20 shrink-0 items-center gap-[var(--space-2)] text-[length:var(--text-label)] font-[number:var(--weight-medium)]">
+                  <Kbd>{rating.key}</Kbd>
+                  {rating.name}
+                </dt>
+                <dd className="card-sub">{rating.meaning}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="card-sub">
+            Rating a half-known card <em>Good</em> feels nice for a week, then the word falls apart. Aim for about nine in
+            ten cards you have seen before not needing <em>Again</em>; well below that, slow down on new cards.
+          </p>
+        </div>
+      </div>
+
+      <ul className="grid gap-[var(--space-4)] md:grid-cols-2">
+        {TIPS.map((tip) => (
+          <li key={tip.title} className="flex flex-col gap-[var(--space-1)]">
+            <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">{tip.title}</h3>
+            <p className="card-sub leading-relaxed">{tip.body}</p>
+          </li>
+        ))}
+      </ul>
+
+      <div className="flex flex-col gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-4)]">
+        <h3 className="text-[length:var(--text-label)] font-[number:var(--weight-medium)]">A good day, about 25 minutes</h3>
+        <ol className="flex list-decimal flex-col gap-[var(--space-1)] pl-[var(--space-5)] text-[length:var(--text-label)]">
+          {ROUTINE.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+        <p className="card-sub">
+          Cards make words familiar; reading and listening make them yours. Graded readers or shows at your level, fifteen
+          minutes a few times a week, multiply what the cards give you.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function GuideScreen() {
   return (
     <>
       <div className="flex flex-col gap-[var(--space-1)]">
         <h1 className="page-title">How LEXI works</h1>
-        <p className="card-sub">Four steps, about two minutes to read. Chinese first, with Japanese and Korean alongside.</p>
+        <p className="card-sub">
+          Four steps, about two minutes to read, then how to learn well with them. Chinese first, with Japanese and Korean
+          alongside.
+        </p>
       </div>
 
       <div className="grid gap-[var(--gutter)] lg:grid-cols-3">
-        <ol className="flex flex-col gap-[var(--gutter)] lg:col-span-2">
-          {STEPS.map((step, index) => (
-            <motion.li
-              key={step.title}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.26, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <section className="card flex min-w-0 flex-col gap-[var(--space-4)]" aria-labelledby={`guide-step-${index}`}>
-                <header className="flex items-start gap-[var(--space-3)]">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]">
-                    <Icon name={step.icon} size={20} />
-                  </span>
-                  <div className="flex flex-col gap-[var(--space-1)]">
-                    <p className="card-sub">Step {index + 1}</p>
-                    <h2 id={`guide-step-${index}`} className="card-title">
-                      {step.title}
-                    </h2>
+        <div className="flex min-w-0 flex-col gap-[var(--gutter)] lg:col-span-2">
+          <ol className="flex flex-col gap-[var(--gutter)]">
+            {STEPS.map((step, index) => (
+              <motion.li
+                key={step.title}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.26, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <section className="card flex min-w-0 flex-col gap-[var(--space-4)]" aria-labelledby={`guide-step-${index}`}>
+                  <header className="flex items-start gap-[var(--space-3)]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-[var(--color-action)] text-[var(--color-on-action)]">
+                      <Icon name={step.icon} size={20} />
+                    </span>
+                    <div className="flex flex-col gap-[var(--space-1)]">
+                      <p className="card-sub">Step {index + 1}</p>
+                      <h2 id={`guide-step-${index}`} className="card-title">
+                        {step.title}
+                      </h2>
+                    </div>
+                  </header>
+                  <div className="grid gap-[var(--space-4)] md:grid-cols-2 md:items-center">
+                    <div className="flex flex-col gap-[var(--space-4)]">
+                      <p className="text-[length:var(--text-body)] leading-relaxed">{step.body}</p>
+                      <Link href={step.href} className="pill pill-action h-9 self-start">
+                        {step.action}
+                        <Icon name="arrow-right" size={16} />
+                      </Link>
+                    </div>
+                    {step.demo}
                   </div>
-                </header>
-                <div className="grid gap-[var(--space-4)] md:grid-cols-2 md:items-center">
-                  <div className="flex flex-col gap-[var(--space-4)]">
-                    <p className="text-[length:var(--text-body)] leading-relaxed">{step.body}</p>
-                    <Link href={step.href} className="pill pill-action h-9 self-start">
-                      {step.action}
-                      <Icon name="arrow-right" size={16} />
-                    </Link>
-                  </div>
-                  {step.demo}
-                </div>
-              </section>
-            </motion.li>
-          ))}
-        </ol>
+                </section>
+              </motion.li>
+            ))}
+          </ol>
+          <LearningGuide />
+        </div>
 
         <div className="flex flex-col gap-[var(--gutter)] lg:sticky lg:top-0 lg:self-start">
           <Card title="Keyboard shortcuts">
@@ -306,7 +500,8 @@ export function GuideScreen() {
             <ul className="flex flex-col gap-[var(--space-3)] text-[length:var(--text-label)]">
               <li className="flex gap-[var(--space-2)]">
                 <Icon name="lock" size={16} className="mt-0.5 shrink-0" />
-                Your words, reviews and name are stored only in this browser. There is no account and no server.
+                Your words, reviews and name are stored in this browser. If you sign in, they also sync to your own
+                account so your other devices get them; signed out, nothing leaves this browser.
               </li>
               <li className="flex gap-[var(--space-2)]">
                 <Icon name="archive" size={16} className="mt-0.5 shrink-0" />

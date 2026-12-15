@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { GuideScreen } from "@/components/guide/GuideScreen";
@@ -40,4 +40,21 @@ describe("guide", () => {
     await user.click(screen.getByRole("button", { name: "Back to 学习" }));
     expect(screen.getByRole("group", { name: "study and 5 linked words" })).toBeTruthy();
   });
+
+  it("explains how to learn well: pace, ratings, Japanese later, and writing from memory", () => {
+    render(<GuideScreen />);
+    const section = screen.getByRole("region", { name: "Learn well with LEXI" });
+    const table = within(section).getByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(4);
+    expect(within(section).getByText(/Not a failure: it simply comes back sooner/)).toBeTruthy();
+    expect(within(section).getByRole("heading", { name: "Add Japanese and Korean later, not at the same time" })).toBeTruthy();
+    expect(within(section).getByRole("heading", { name: "Writing characters: recall first, then check" })).toBeTruthy();
+    expect(within(section).getByRole("link", { name: "Lists" }).getAttribute("href")).toBe("/lists");
+  });
+
+  it("says data stays in the browser unless you sign in", () => {
+    render(<GuideScreen />);
+    expect(screen.getByText(/If you sign in, they also sync to your own/)).toBeTruthy();
+  });
 });
+
