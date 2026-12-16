@@ -13,7 +13,8 @@ import { ForecastCard } from "./ForecastCard";
 import { ReviewActivityCard } from "./ReviewActivityCard";
 import { dashboardSummary } from "@/application/dashboard";
 import { listLists } from "@/application/lists";
-import { reviewForecast } from "@/application/review";
+import { recentRecallRate, reviewForecast } from "@/application/review";
+import { RecallCard } from "./RecallCard";
 import { listTrickyWords } from "@/application/vocabulary";
 import { LANGUAGE_TAG } from "@/domain/language";
 import { LANGUAGES } from "@/lib/profile";
@@ -27,6 +28,7 @@ export function DashboardScreen() {
   const { data: lists = [] } = useLiveQuery((db) => listLists(db), []);
   const { data: tricky = [] } = useLiveQuery((db) => listTrickyWords(db, 5), []);
   const { data: forecast } = useLiveQuery((db) => reviewForecast(db), []);
+  const { data: recall } = useLiveQuery((db) => recentRecallRate(db), []);
   const zh = summary?.byLanguage.zh;
   // Lists with the most cards waiting first, so the stack points at what to study.
   const topLists = [...lists]
@@ -122,6 +124,8 @@ export function DashboardScreen() {
               ))}
             </div>
           </Card>
+
+          <RecallCard recall={recall} />
 
           {topLists.length > 0 && (
             <Card title="Your lists" subtitle="Study one group at a time">

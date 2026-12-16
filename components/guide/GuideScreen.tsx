@@ -378,7 +378,8 @@ function LearningGuide() {
           </table>
           <p className="card-sub">
             Change it in Review → Session settings. If reviews pile up, lower it. Never skip reviews to add new words: a pile
-            of overdue cards is how people give up.
+            of overdue cards is how people give up. While 100 or more reviews are due, LEXI pauses new cards for you until
+            you have caught up. Your recall rate on the Dashboard tells you whether the pace suits you.
           </p>
         </div>
 

@@ -294,5 +294,58 @@ describe("the review screen", () => {
     await screen.findByText("Card 1 of 2");
     await waitFor(async () => expect(await ratingCount()).toBe(0));
   });
+
+  it("pauses new cards while 100 or more reviews are due, and adds them on request", async () => {
+    // 100 studied words due now, plus 2 brand-new ones.
+    const owed = Array.from({ length: 100 }, (_, index) => String.fromCodePoint(0x4e00 + index));
+    await seed([...owed, "茶", "水"]);
+    const db = await openLexiDatabase({ name: databaseName });
+    await db.run(async (stores) => {
+      await stores.reviewStates.putMany(
+        owed.map((word) => ({
+          languageEntryId: `ent_${word}`,
+          status: "review" as const,
+          mastery: 40,
+          dueAt: AT,
+          interval: 3,
+          repetitions: 2,
+          lapses: 0,
+          lastReviewedAt: "2025-12-29T00:00:00.000Z",
+        })),
+      );
+    });
+    db.close();
+
+    const user = userEvent.setup();
+    renderReview();
+    await screen.findByText("Card 1 of 100");
+    screen.getByText(/Catching up: 100 reviews are due, so 2 new cards are paused until fewer than 100 are due/);
+
+    await user.click(screen.getByRole("button", { name: "Add new cards anyway" }));
+    await screen.findByText("Card 1 of 102");
+    expect(screen.queryByText(/Catching up/)).toBeNull();
+  });
+
+  it("does not pause new cards below the threshold", async () => {
+    await seed(["茶", "水"]);
+    renderReview();
+    await screen.findByText("Card 1 of 2");
+    expect(screen.queryByText(/Catching up/)).toBeNull();
+  });
+
+  it("folds the options away during a session and shows them on request", async () => {
+    await seed(["茶"]);
+    const user = userEvent.setup();
+    renderReview();
+    await screen.findByText("Card 1 of 1");
+    const options = screen.getByRole("button", { name: "Options" });
+    expect(options.getAttribute("aria-expanded")).toBe("false");
+    // Hidden from phones by class; CSS does not run here, so check the class.
+    expect(screen.getByRole("heading", { name: "Review" }).closest("div.max-md\\:hidden")).not.toBeNull();
+
+    await user.click(options);
+    expect(screen.getByRole("button", { name: "Options" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Review" }).closest("div.max-md\\:hidden")).toBeNull();
+  });
 });
 

@@ -26,7 +26,7 @@ import { collectTags, conceptIdsWithTag, listTrickyWords } from "@/application/v
 const TRICKY = "tricky";
 // Study choices for a tag carry this prefix; list ids never do.
 const TAG_PREFIX = "tag:";
-import type { ReviewRating } from "@/domain/review";
+import { CATCH_UP_DUE, isCatchingUp, type ReviewRating } from "@/domain/review";
 import { LANGUAGE_LABELS, LANGUAGE_TAG, type LanguageCode } from "@/domain/language";
 import { speak } from "@/lib/speech";
 import { clozeFor, type Cloze } from "@/domain/cloze";
@@ -293,6 +293,12 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
         )}
       </button>
 
+      {/*
+        On phones this area stays pinned to the bottom of the screen while the card
+        is on it, so a session is tap, tap, tap without scrolling. Sticky rather
+        than fixed: the animated card would pin a fixed bar to itself.
+      */}
+      <div className="max-md:sticky max-md:bottom-[max(env(safe-area-inset-bottom),var(--space-3))] max-md:z-10 max-md:-mx-[var(--space-2)] max-md:rounded-[var(--radius-inner)] max-md:bg-[var(--color-surface)] max-md:p-[var(--space-2)] max-md:shadow-[var(--shadow-float)]">
       {!isFlipped ? (
         <button
           type="button"
@@ -320,6 +326,7 @@ function ActiveFlashcard({ card, direction: preferred, isFlipped, onFlip, onRate
           </div>
         </div>
       )}
+      </div>
     </Card>
   );
 }
@@ -433,6 +440,12 @@ export function FlashcardReview() {
   const lastRating = useRef<{ index: number; receipt: Promise<RatingReceipt | null> } | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const loadTicket = useRef(0);
+  // Catch-up mode (TSD D-041): new cards this session left out because many reviews are due.
+  const [pausedNew, setPausedNew] = useState(0);
+  const [dueInSession, setDueInSession] = useState(0);
+  const [addNewAnyway, setAddNewAnyway] = useState(false);
+  // Phones show only the card during a session; the options fold behind one button.
+  const [showOptions, setShowOptions] = useState(false);
 
   const preferences = useReviewPreferences();
   const { data: stats } = useLiveQuery((database) => reviewOverviewStats(database), []);
@@ -451,6 +464,8 @@ export function FlashcardReview() {
     setLoading(true);
     let nextQueue: ReviewQueueItem[];
     let waiting = 0;
+    let paused = 0;
+    let dueCount = 0;
     try {
       const scope = {
         language: filterToLanguage(filter),
@@ -467,6 +482,14 @@ export function FlashcardReview() {
         includeNotDue: practice,
         ...(practice ? {} : { newPerDay: preferences.newPerDay }),
       });
+      if (!practice) {
+        dueCount = nextQueue.filter((item) => item.reviewState.lastReviewedAt !== null).length;
+        if (isCatchingUp(dueCount) && !addNewAnyway) {
+          const owed = nextQueue.filter((item) => item.reviewState.lastReviewedAt !== null);
+          paused = nextQueue.length - owed.length;
+          nextQueue = owed;
+        }
+      }
       if (nextQueue.length === 0 && !practice) {
         waiting = (await listReviewQueue(db, { ...scope, includeNotDue: true })).length;
       }
@@ -482,12 +505,14 @@ export function FlashcardReview() {
     lastRating.current = null;
     setCanUndo(false);
     setPracticeCount(waiting);
+    setPausedNew(paused);
+    setDueInSession(dueCount);
     setQueue(nextQueue);
     setCurrentIndex(0);
     setIsFlipped(false);
     setReviewedCount(0);
     setLoading(false);
-  }, [db, filter, listId, practice, preferences.newPerDay]);
+  }, [db, filter, listId, practice, preferences.newPerDay, addNewAnyway]);
 
   useEffect(() => {
     void startSession();
@@ -595,9 +620,13 @@ export function FlashcardReview() {
           mastered: stats.zh.mastered + stats.ja.mastered + stats.ko.mastered,
         });
 
+  // During a session, phones show only the card; everything else folds behind Options.
+  const focused = Boolean(currentCard) && !loading && !showOptions;
+  const foldOnPhone = focused ? "max-md:hidden" : "";
+
   return (
     <>
-      <div className="flex flex-col gap-[var(--space-2)] md:flex-row md:items-center md:justify-between">
+      <div className={`flex flex-col gap-[var(--space-2)] md:flex-row md:items-center md:justify-between ${foldOnPhone}`}>
         <div>
           <h1 className="page-title">Review</h1>
           <p className="card-sub">Each language keeps its own schedule. Chinese comes first when cards tie.</p>
@@ -655,7 +684,7 @@ export function FlashcardReview() {
       )}
 
       {activeStats && (
-        <Card title="Study progress" subtitle="Spaced repetition status">
+        <Card title="Study progress" subtitle="Spaced repetition status" className={foldOnPhone}>
           <dl className="grid grid-cols-2 gap-[var(--space-4)] md:grid-cols-5">
             <div>
               <dt className="card-sub">Total cards</dt>
@@ -683,9 +712,25 @@ export function FlashcardReview() {
         </Card>
       )}
 
-      <div className="flex flex-wrap items-start gap-[var(--space-2)]">
+      {pausedNew > 0 && (
+        <p
+          role="status"
+          className="flex flex-wrap items-center gap-[var(--space-2)] rounded-[var(--radius-inner)] bg-[var(--color-surface-inset)] p-[var(--space-3)] text-[length:var(--text-label)]"
+        >
+          <span>
+            Catching up: {dueInSession} reviews are due, so {pausedNew} new {pausedNew === 1 ? "card is" : "cards are"} paused
+            until fewer than {CATCH_UP_DUE} are due.
+          </span>
+          <button type="button" onClick={() => setAddNewAnyway(true)} className="underline">
+            Add new cards anyway
+          </button>
+        </p>
+      )}
+
+      <div className={`flex flex-wrap items-start gap-[var(--space-2)] ${foldOnPhone}`}>
         <SessionSettings />
-        {canUndo && (
+        {/* During a session Undo sits by the card counter instead, so there is only ever one. */}
+        {canUndo && !currentCard && (
           <button
             type="button"
             onClick={() => void handleUndo()}
@@ -761,8 +806,32 @@ export function FlashcardReview() {
             <span className="card-sub" aria-live="polite">
               Card {currentIndex + 1} of {queue.length}
             </span>
+            <span className="flex items-center gap-[var(--space-1)]">
+              {canUndo && (
+                <button
+                  type="button"
+                  onClick={() => void handleUndo()}
+                  aria-keyshortcuts="U"
+                  className="pill pill-muted h-8 text-[length:var(--text-caption)]"
+                >
+                  <Icon name="restore" size={16} />
+                  <span className="max-md:sr-only">Undo last rating</span>
+                  <span className="opacity-60 max-md:hidden">U</span>
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={showOptions}
+                onClick={() => setShowOptions(!showOptions)}
+                className="pill pill-muted h-8 text-[length:var(--text-caption)] md:hidden"
+              >
+                <Icon name={showOptions ? "chevron-up" : "chevron-down"} size={16} />
+                Options
+              </button>
+            </span>
             <div
-              className="progress-track h-[6px] flex-1"
+              // On phones the counter says enough; the bar would be squeezed to a sliver.
+              className="progress-track h-[6px] flex-1 max-md:hidden"
               style={{ "--fill": "var(--color-accent-lavender-strong)" } as React.CSSProperties}
               aria-hidden="true"
             >

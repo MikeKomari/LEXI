@@ -317,3 +317,65 @@ export function scheduleReview(
     lastReviewedAt: reviewedAt,
   };
 }
+
+/**
+ * Catch-up mode (TSD D-041): while this many studied cards or more are due,
+ * no brand-new cards come in, so a backlog after a few missed days shrinks
+ * instead of growing. A session can still choose to add them.
+ */
+export const CATCH_UP_DUE = 100;
+
+export function isCatchingUp(dueReviews: number): boolean {
+  return dueReviews >= CATCH_UP_DUE;
+}
+
+/** How many new cards a session may bring in, given what is due and what today's limit has left. */
+export function newCardsAllowed(dueReviews: number, newLeftToday: number, override = false): number {
+  if (isCatchingUp(dueReviews) && !override) return 0;
+  return Math.max(0, newLeftToday);
+}
+
+/** A card counts as known once its first review is at least this many days before the review being measured. */
+export const KNOWN_AFTER_DAYS = 21;
+/** Below this many reviews the rate says too little to show. */
+export const RECALL_MIN_REVIEWS = 50;
+/** Below this rate, the guide's advice is to slow down on new cards. */
+export const RECALL_LOW = 0.8;
+
+export type RecallRate = {
+  /** Reviews of known cards in the window. */
+  reviews: number;
+  /** Of those, how many were not rated "again". */
+  recalled: number;
+  /** recalled / reviews, or null when there are fewer than RECALL_MIN_REVIEWS reviews. */
+  rate: number | null;
+};
+
+/**
+ * How often you remember cards you have known for a while (TSD D-041):
+ * reviews in [since, until) of entries first reviewed at least
+ * KNOWN_AFTER_DAYS earlier, and the share not rated "again". It reads only
+ * the review log, so it does not depend on how a schedule was set.
+ */
+export function recallRate(
+  log: readonly { languageEntryId: string; rating: string; reviewedAt: string }[],
+  since: string,
+  until: string,
+): RecallRate {
+  const firstSeen = new Map<string, string>();
+  for (const row of log) {
+    const first = firstSeen.get(row.languageEntryId);
+    if (first === undefined || row.reviewedAt < first) firstSeen.set(row.languageEntryId, row.reviewedAt);
+  }
+  const knownGap = KNOWN_AFTER_DAYS * 24 * 60 * 60 * 1000;
+  let reviews = 0;
+  let recalled = 0;
+  for (const row of log) {
+    if (row.reviewedAt < since || row.reviewedAt >= until) continue;
+    const first = firstSeen.get(row.languageEntryId)!;
+    if (new Date(row.reviewedAt).getTime() - new Date(first).getTime() < knownGap) continue;
+    reviews += 1;
+    if (row.rating !== "again") recalled += 1;
+  }
+  return { reviews, recalled, rate: reviews >= RECALL_MIN_REVIEWS ? recalled / reviews : null };
+}

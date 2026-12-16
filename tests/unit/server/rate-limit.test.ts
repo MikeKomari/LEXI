@@ -135,11 +135,20 @@ describe("clientAddress", () => {
 describe("security headers", () => {
   it("are sent on every path and forbid framing", async () => {
     const rules = await nextConfig.headers!();
-    expect(rules).toHaveLength(1);
-    expect(rules[0]!.source).toBe("/:path*");
-    const headers = Object.fromEntries(rules[0]!.headers.map((header) => [header.key, header.value]));
+    const everyPath = rules.find((rule) => rule.source === "/:path*");
+    expect(everyPath).toBeDefined();
+    const headers = Object.fromEntries(everyPath!.headers.map((header) => [header.key, header.value]));
     expect(headers["X-Frame-Options"]).toBe("DENY");
     expect(headers["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
+  });
+
+  it("serve the service worker uncached, so a new version always replaces the old", async () => {
+    const rules = await nextConfig.headers!();
+    const worker = rules.find((rule) => rule.source === "/sw.js");
+    const headers = Object.fromEntries(worker!.headers.map((header) => [header.key, header.value]));
+    expect(headers["Cache-Control"]).toContain("no-store");
+    // Only two rules: everything else gets the shared security headers.
+    expect(rules.map((rule) => rule.source)).toEqual(["/:path*", "/sw.js"]);
   });
 });

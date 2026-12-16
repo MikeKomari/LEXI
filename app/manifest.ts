@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 /*
  * Web app manifest: lets "Add to Home Screen" open LEXI full screen with its
- * own name and icon. There is deliberately no service worker, so every launch
- * loads the latest deployment and nothing is cached for offline start.
+ * own name and icon. public/sw.js lets it open offline (TSD D-041); pages are
+ * fetched network first, so an online launch still gets the latest deployment.
  *
  * Colours match the light theme background and the viewport themeColor in
  * layout.tsx, so the splash and status bar blend into the first screen.

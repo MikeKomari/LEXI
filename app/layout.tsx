@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
 import { AccountProvider } from "@/components/account/AccountProvider";
 import { DatabaseProvider } from "@/components/DatabaseProvider";
 import { AppShell } from "@/components/shell/AppShell";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import "../tokens.css";
 import "./globals.css";
 
@@ -72,6 +73,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AppShell>{children}</AppShell>
           </AccountProvider>
         </DatabaseProvider>
+        <ServiceWorker />
       </body>
     </html>
   );

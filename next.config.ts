@@ -27,7 +27,17 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   ...(process.env.DOCKER_BUILD === "1" ? { output: "standalone" as const } : {}),
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The worker must never be served from a cache, or a fixed version could never replace it.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+    ];
   },
 };
 

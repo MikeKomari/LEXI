@@ -12,6 +12,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { PillNav } from "./PillNav";
 import { useLiveQuery } from "../useLiveQuery";
 import { newCardsLeftToday, reviewOverviewStats } from "@/application/review";
+import { newCardsAllowed } from "@/domain/review";
 import { useReviewPreferences } from "../useReviewPreferences";
 import { useProfile } from "../useProfile";
 import { ProfileDialog } from "../profile/ProfileDialog";
@@ -36,7 +37,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: newLeft = 0 } = useLiveQuery((db) => newCardsLeftToday(db, newPerDay), [newPerDay]);
   // What a session today would hold: reviews owed, plus only the new cards today's limit lets in.
   const fresh = stats ? stats.zh.new + stats.ja.new + stats.ko.new : 0;
-  const due = (stats ? stats.zh.due + stats.ja.due + stats.ko.due : 0) + Math.min(fresh, newLeft);
+  // In catch-up mode no new cards come in, so they are not counted either (TSD D-041).
+  const owed = stats ? stats.zh.due + stats.ja.due + stats.ko.due : 0;
+  const due = owed + newCardsAllowed(owed, Math.min(fresh, newLeft));
 
   const profile = useProfile();
   const [editingProfile, setEditingProfile] = useState(false);
@@ -120,7 +123,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         type="button"
         aria-label="New capture"
         onClick={() => goAndFocus("/inbox", "capture")}
-        className="fixed bottom-[var(--space-5)] right-[var(--space-5)] z-20 flex h-12 w-12 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-action)] text-[var(--color-on-action)] shadow-[var(--shadow-float)] md:hidden"
+        className={`fixed bottom-[var(--space-5)] right-[var(--space-5)] z-20 h-12 w-12 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-action)] text-[var(--color-on-action)] shadow-[var(--shadow-float)] md:hidden ${
+          // Hidden in Review, where it sat over the rating buttons.
+          pathname === "/review" ? "hidden" : "flex"
+        }`}
       >
         <Icon name="plus" size={24} />
       </button>

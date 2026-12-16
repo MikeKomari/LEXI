@@ -7,6 +7,8 @@ import { createId, nowIso } from "@/domain/ids";
 import {
   isDueReview,
   isNewCard,
+  recallRate,
+  type RecallRate,
   newReviewState,
   scheduleReview,
   type ReviewRating,
@@ -336,6 +338,17 @@ export async function newCardsLeftToday(
   const today = startOfLocalDay(new Date(at)).toISOString();
   const log = await db.read((stores) => stores.reviewLog.all());
   return Math.max(0, newPerDay - introducedSince(log, today));
+}
+
+/** Your recall rate on known cards over the last `days` days (TSD D-041). */
+export async function recentRecallRate(
+  db: LexiDatabase,
+  options: { clock?: Clock; days?: number } = {},
+): Promise<RecallRate> {
+  const until = nowIso(options.clock);
+  const since = new Date(new Date(until).getTime() - (options.days ?? 30) * 24 * 60 * 60 * 1000).toISOString();
+  const log = await db.read((stores) => stores.reviewLog.all());
+  return recallRate(log, since, until);
 }
 
 export type ActivityDay = {
