@@ -13,6 +13,7 @@ import {
   scheduleReview,
   type ReviewRating,
 } from "@/domain/review";
+import { isPackWord } from "@/domain/word-pack";
 import type { IdSource } from "./capture";
 
 export type Clock = () => Date;
@@ -201,18 +202,43 @@ export async function listReviewQueue(
       return LANGUAGE_PRIORITY[a.entry.language] - LANGUAGE_PRIORITY[b.entry.language];
     });
 
-    if (filter.newPerDay === undefined) return sorted;
+    const ordered = interleaveNewCards(sorted);
+    if (filter.newPerDay === undefined) return ordered;
 
     // New cards come last, so capping them never drops a review that is owed.
     const today = startOfLocalDay(new Date(at)).toISOString();
     let allowance = Math.max(0, filter.newPerDay - introducedSince(log, today));
-    return sorted.filter((item) => {
+    return ordered.filter((item) => {
       if (item.reviewState.lastReviewedAt !== null) return true;
       if (allowance === 0) return false;
       allowance -= 1;
       return true;
     });
   });
+}
+
+/**
+ * New cards take turns: one of your own words, then one from a word pack, and
+ * so on, each side in its own order. Ordering by date alone let words you
+ * captured before installing a pack fill every day's new-card allowance, so
+ * the pack's words never came up. Cards in rotation keep their place in front.
+ */
+export function interleaveNewCards(sorted: readonly ReviewQueueItem[]): ReviewQueueItem[] {
+  const studied: ReviewQueueItem[] = [];
+  const own: ReviewQueueItem[] = [];
+  const pack: ReviewQueueItem[] = [];
+  for (const item of sorted) {
+    if (item.reviewState.lastReviewedAt !== null) studied.push(item);
+    else (isPackWord(item.concept.tags) ? pack : own).push(item);
+  }
+  const fresh: ReviewQueueItem[] = [];
+  for (let index = 0; index < Math.max(own.length, pack.length); index += 1) {
+    const mine = own[index];
+    const packed = pack[index];
+    if (mine) fresh.push(mine);
+    if (packed) fresh.push(packed);
+  }
+  return [...studied, ...fresh];
 }
 
 /** What a rating changed, so it can be taken back. */

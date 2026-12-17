@@ -37,6 +37,9 @@ import { useReviewPreferences } from "../useReviewPreferences";
 const LANGUAGE_FILTERS = ["All", "Chinese", "Japanese", "Korean"] as const;
 type LanguageFilter = (typeof LANGUAGE_FILTERS)[number];
 
+/** How many new cards one "Learn more" press adds on top of today's limit. */
+const EXTRA_NEW_STEP = 10;
+
 function filterToLanguage(value: LanguageFilter): LanguageCode | "all" {
   if (value === "Chinese") return "zh";
   if (value === "Japanese") return "ja";
@@ -444,6 +447,8 @@ export function FlashcardReview() {
   const [pausedNew, setPausedNew] = useState(0);
   const [dueInSession, setDueInSession] = useState(0);
   const [addNewAnyway, setAddNewAnyway] = useState(false);
+  // New cards added on top of the daily limit for this visit, for days with spare time.
+  const [extraNew, setExtraNew] = useState(0);
   // Phones show only the card during a session; the options fold behind one button.
   const [showOptions, setShowOptions] = useState(false);
 
@@ -480,7 +485,7 @@ export function FlashcardReview() {
       nextQueue = await listReviewQueue(db, {
         ...scope,
         includeNotDue: practice,
-        ...(practice ? {} : { newPerDay: preferences.newPerDay }),
+        ...(practice ? {} : { newPerDay: preferences.newPerDay + extraNew }),
       });
       if (!practice) {
         dueCount = nextQueue.filter((item) => item.reviewState.lastReviewedAt !== null).length;
@@ -512,7 +517,7 @@ export function FlashcardReview() {
     setIsFlipped(false);
     setReviewedCount(0);
     setLoading(false);
-  }, [db, filter, listId, practice, preferences.newPerDay, addNewAnyway]);
+  }, [db, filter, listId, practice, preferences.newPerDay, extraNew, addNewAnyway]);
 
   useEffect(() => {
     void startSession();
@@ -606,6 +611,12 @@ export function FlashcardReview() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [currentCard, handleFlip, handleRating, handleUndo, isFlipped, preferences.direction]);
+
+  const learnMore = () => {
+    setPractice(false);
+    setAddNewAnyway(true);
+    setExtraNew((extra) => extra + EXTRA_NEW_STEP);
+  };
 
   const language = filterToLanguage(filter);
   const activeStats =
@@ -765,8 +776,14 @@ export function FlashcardReview() {
                     ? "Every card in this language is scheduled for later. Come back when some are due."
                     : "Capture and enrich words to turn them into cards."}
             </p>
+            {activeStats && activeStats.new > 0 && !practice && (
+              <button type="button" onClick={learnMore} className="pill pill-action h-9">
+                Learn {Math.min(EXTRA_NEW_STEP, activeStats.new)} new words
+                <Icon name="plus" size={16} />
+              </button>
+            )}
             {practiceCount > 0 && (
-              <button type="button" onClick={() => setPractice(true)} className="pill pill-action h-9">
+              <button type="button" onClick={() => setPractice(true)} className="pill h-9">
                 Practise {practiceCount} {practiceCount === 1 ? "card" : "cards"} anyway
                 <Icon name="review" size={16} />
               </button>
@@ -792,6 +809,12 @@ export function FlashcardReview() {
                 <button type="button" onClick={() => void startSession()} className="pill pill-action h-9">
                   Review {activeStats.due} more
                   <Icon name="review" size={16} />
+                </button>
+              )}
+              {activeStats && activeStats.new > 0 && (
+                <button type="button" onClick={learnMore} className="pill h-9">
+                  Learn {Math.min(EXTRA_NEW_STEP, activeStats.new)} new words
+                  <Icon name="plus" size={16} />
                 </button>
               )}
               <Link href="/vocabulary" className="pill h-9">

@@ -12,6 +12,14 @@ import type { Concept, LanguageEntry } from "./entities";
 export const WORD_PACK_FORMAT = "lexi-word-pack";
 export const WORD_PACK_VERSION = 1;
 
+/** Tags the bundled packs give their words: `hsk3-1` … `hsk3-6` and `hsk3-7-9` (TSD D-036). */
+const PACK_TAG = /^hsk3-[1-9](-[1-9])?$/;
+
+/** Whether a word came from, or was matched by, a bundled word pack. */
+export function isPackWord(tags: readonly string[]): boolean {
+  return tags.some((tag) => PACK_TAG.test(tag));
+}
+
 const text = z.string().trim().min(1);
 
 export const packWordSchema = z.object({
