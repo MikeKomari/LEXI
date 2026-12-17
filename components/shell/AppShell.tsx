@@ -77,7 +77,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <LexiMark size={36} />
             </Link>
 
-            <div className="ml-auto flex items-center gap-[var(--space-2)] order-3 w-full overflow-x-auto md:order-none md:ml-0 md:w-auto md:justify-center">
+            {/*
+              Only phones, with all eight tabs, need to scroll. From md up the four
+              tabs fit, and the hover grow on the last tab would otherwise overflow
+              by a pixel and show a scrollbar on Windows.
+            */}
+            <div className="ml-auto flex items-center gap-[var(--space-2)] order-3 w-full overflow-x-auto md:order-none md:ml-0 md:w-auto md:justify-center md:overflow-visible">
               <PillNav reviewDue={due} />
             </div>
 
